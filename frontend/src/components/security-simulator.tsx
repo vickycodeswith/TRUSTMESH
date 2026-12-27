@@ -92,7 +92,9 @@ function fmtDelta(before?: number, after?: number): string {
 }
 
 export function SecuritySimulator() {
-  const { connected, org, apiFetch } = useAuth();
+  const { connected, org, health, apiFetch } = useAuth();
+  const canMutate =
+    org?.role === "admin" && health?.deploymentMode !== "public-readonly";
 
   const [status, setStatus] = useState<SimulatorStatus | null>(null);
   const [selectedRun, setSelectedRun] = useState<AttackRun | null>(null);
@@ -205,7 +207,7 @@ export function SecuritySimulator() {
           )}
           {loading && <span className="text-slate-500">Syncing…</span>}
         </div>
-        {org?.role === "admin" && (
+        {canMutate && (
           <button
             type="button"
             disabled={Boolean(runningKind) || resetting}
@@ -216,6 +218,13 @@ export function SecuritySimulator() {
           </button>
         )}
       </section>
+
+      {!canMutate && (
+        <NoticeBox
+          tone="info"
+          message="Public / read-only judge mode: completed attack simulation evidence is inspectable below, while live attack execution and reset are restricted to local TM_DEMO_MODE=true."
+        />
+      )}
 
       {error && <NoticeBox tone="error" message={error} />}
 
@@ -299,18 +308,20 @@ export function SecuritySimulator() {
                         </button>
                       </div>
                     )}
-                    <button
-                      type="button"
-                      disabled={Boolean(runningKind) || resetting}
-                      onClick={() => void runAttack(atk.kind)}
-                      className="w-full rounded bg-rose-600 px-3 py-2 text-xs font-medium text-white hover:bg-rose-500 disabled:opacity-50"
-                    >
-                      {isRunning
-                        ? "Executing live attack..."
-                        : latest
-                          ? "Repeat Attack"
-                          : "Run Attack"}
-                    </button>
+                    {canMutate && (
+                      <button
+                        type="button"
+                        disabled={Boolean(runningKind) || resetting}
+                        onClick={() => void runAttack(atk.kind)}
+                        className="w-full rounded bg-rose-600 px-3 py-2 text-xs font-medium text-white hover:bg-rose-500 disabled:opacity-50"
+                      >
+                        {isRunning
+                          ? "Executing live attack..."
+                          : latest
+                            ? "Repeat Attack"
+                            : "Run Attack"}
+                      </button>
+                    )}
                   </div>
                 </article>
               );

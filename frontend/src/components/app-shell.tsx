@@ -119,12 +119,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     health,
     healthError,
     connect,
+    connectJudge,
     disconnect,
   } = useAuth();
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [keyInput, setKeyInput] = useState("");
+  const [judgeCode, setJudgeCode] = useState("");
 
   async function handleConnect(e: React.FormEvent) {
     e.preventDefault();
@@ -132,6 +134,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (ok) {
       setKeyInput("");
       setAuthModalOpen(false);
+    }
+  }
+
+  async function handleJudgeConnect() {
+    const ok = await connectJudge(judgeCode || undefined);
+    if (ok) {
+      setJudgeCode("");
+      setAuthModalOpen(false);
+    } else {
+      setAuthModalOpen(true);
     }
   }
 
@@ -260,6 +272,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2.5">
+            {health?.deploymentMode === "public-readonly" && (
+              <span className="hidden rounded border border-emerald-500/30 bg-emerald-950/30 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-emerald-300 sm:inline-flex">
+                Public Read-Only
+              </span>
+            )}
             {health?.demoMode && (
               <span className="hidden rounded border border-amber-500/30 bg-amber-950/30 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-300 sm:inline-flex">
                 Demo Mode
@@ -280,6 +297,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   Disconnect
                 </button>
               </div>
+            ) : health?.judgeAccessEnabled ? (
+              <button
+                type="button"
+                onClick={() => void handleJudgeConnect()}
+                disabled={connecting}
+                className="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+              >
+                {connecting ? "Opening..." : "Enter Read-Only Judge View"}
+              </button>
             ) : (
               <button
                 type="button"
@@ -302,52 +328,95 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
           <div className="w-full max-w-md rounded-xl border border-slate-700 bg-slate-950 p-6 shadow-2xl">
             <h2 className="text-base font-semibold text-white">
-              Connect Organization API Key
+              {health?.judgeAccessEnabled
+                ? "Enter Read-Only Judge View"
+                : "Connect Organization API Key"}
             </h2>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
-              Your Bearer API key is validated live against{" "}
-              <code className="font-mono text-slate-300">/tm/v1/organizations/me</code>{" "}
-              and stored strictly in React memory. It is never written to{" "}
-              <code className="font-mono text-slate-300">localStorage</code>,{" "}
-              <code className="font-mono text-slate-300">sessionStorage</code>,
-              or URLs.
-            </p>
-            <form onSubmit={(e) => void handleConnect(e)} className="mt-4 space-y-3">
-              <div>
-                <label className="block text-xs font-medium text-slate-300">
-                  Bearer API Key
-                </label>
+            {health?.judgeAccessEnabled ? (
+              <div className="mt-3 space-y-3">
+                <p className="text-xs leading-relaxed text-slate-400">
+                  Opens a read-only <code className="font-mono text-slate-300">demo</code>{" "}
+                  session using an <code className="font-mono text-slate-300">HttpOnly; Secure; SameSite=Lax</code>{" "}
+                  cookie. If this deployment requires a judge passcode, enter it below.
+                </p>
                 <input
                   type="password"
-                  autoFocus
-                  value={keyInput}
-                  onChange={(e) => setKeyInput(e.target.value)}
-                  placeholder="tm_..."
-                  className="mt-1 w-full rounded-md border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-white focus:border-sky-500 focus:outline-none"
+                  value={judgeCode}
+                  onChange={(e) => setJudgeCode(e.target.value)}
+                  placeholder="Optional judge access code"
+                  className="w-full rounded-md border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-white focus:border-emerald-500 focus:outline-none"
                 />
+                {authError && (
+                  <p className="rounded border border-rose-500/40 bg-rose-950/30 px-3 py-2 text-xs text-rose-200">
+                    {authError}
+                  </p>
+                )}
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setAuthModalOpen(false)}
+                    className="rounded-md border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={connecting}
+                    onClick={() => void handleJudgeConnect()}
+                    className="rounded-md bg-emerald-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+                  >
+                    {connecting ? "Opening..." : "Enter Read-Only View"}
+                  </button>
+                </div>
               </div>
-              {authError && (
-                <p className="rounded border border-rose-500/40 bg-rose-950/30 px-3 py-2 text-xs text-rose-200">
-                  {authError}
+            ) : (
+              <>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
+                  Your Bearer API key is validated live against{" "}
+                  <code className="font-mono text-slate-300">/tm/v1/organizations/me</code>{" "}
+                  and stored strictly in React memory. It is never written to{" "}
+                  <code className="font-mono text-slate-300">localStorage</code>,{" "}
+                  <code className="font-mono text-slate-300">sessionStorage</code>,
+                  or URLs.
                 </p>
-              )}
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setAuthModalOpen(false)}
-                  className="rounded-md border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={connecting}
-                  className="rounded-md bg-sky-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50"
-                >
-                  {connecting ? "Verifying..." : "Connect"}
-                </button>
-              </div>
-            </form>
+                <form onSubmit={(e) => void handleConnect(e)} className="mt-4 space-y-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300">
+                      Bearer API Key
+                    </label>
+                    <input
+                      type="password"
+                      autoFocus
+                      value={keyInput}
+                      onChange={(e) => setKeyInput(e.target.value)}
+                      placeholder="tm_..."
+                      className="mt-1 w-full rounded-md border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-white focus:border-sky-500 focus:outline-none"
+                    />
+                  </div>
+                  {authError && (
+                    <p className="rounded border border-rose-500/40 bg-rose-950/30 px-3 py-2 text-xs text-rose-200">
+                      {authError}
+                    </p>
+                  )}
+                  <div className="flex justify-end gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setAuthModalOpen(false)}
+                      className="rounded-md border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={connecting}
+                      className="rounded-md bg-sky-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-50"
+                    >
+                      {connecting ? "Verifying..." : "Connect"}
+                    </button>
+                  </div>
+                </form>
+              </>
+            )}
           </div>
         </div>
       )}

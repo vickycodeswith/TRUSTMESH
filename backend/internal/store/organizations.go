@@ -115,6 +115,23 @@ func (d *DB) GetOrganization(ctx context.Context, orgID string) (Organization, e
 	return o, nil
 }
 
+// GetOrganizationByName looks up an organization by its unique name (used for idempotent bootstrap).
+func (d *DB) GetOrganizationByName(ctx context.Context, name string) (Organization, error) {
+	var o Organization
+	err := d.sql.QueryRowContext(
+		ctx,
+		`SELECT id, name, role, created_at FROM organizations WHERE name = ?`,
+		name,
+	).Scan(&o.ID, &o.Name, &o.Role, &o.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Organization{}, ErrNotFound
+	}
+	if err != nil {
+		return Organization{}, fmt.Errorf("get organization by name: %w", err)
+	}
+	return o, nil
+}
+
 func (d *DB) CreateAPIKey(ctx context.Context, key APIKeyRecord) error {
 	if !ValidRole(key.Role) {
 		return fmt.Errorf("invalid api key role")

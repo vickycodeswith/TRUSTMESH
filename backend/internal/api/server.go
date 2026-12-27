@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io"
@@ -31,29 +32,34 @@ const (
 )
 
 type Server struct {
-	cfg      config.Config
-	db       *store.DB
-	nonces   *nonce.Store
-	auth     *auth.Authenticator
-	registry *registry.Service
-	router   *router.Service
-	trust    *trust.Service
-	orch     *orchestrator.Service
-	sim      *demo.Simulator
-	limiter  *security.RateLimiter
-	logger   *slog.Logger
-	handler  http.Handler
+	cfg        config.Config
+	db         *store.DB
+	nonces     *nonce.Store
+	auth       *auth.Authenticator
+	registry   *registry.Service
+	router     *router.Service
+	trust      *trust.Service
+	orch       *orchestrator.Service
+	sim        *demo.Simulator
+	judgeToken string // Server-only read-only demo token used solely to mint HttpOnly cookies.
+	judgeOrg   store.Organization
+	limiter    *security.RateLimiter
+	logger     *slog.Logger
+	handler    http.Handler
 }
 
 type HealthResponse struct {
-	Status          string             `json:"status"`
-	Service         string             `json:"service"`
-	ProtocolVersion string             `json:"protocolVersion"`
-	Milestone       string             `json:"milestone"`
-	DemoMode        bool               `json:"demoMode"`
-	Timestamp       string             `json:"timestamp"`
-	DB              store.HealthStatus `json:"db"`
-	NonceDBOK       bool               `json:"nonceDbOk"`
+	Status             string             `json:"status"`
+	Service            string             `json:"service"`
+	ProtocolVersion    string             `json:"protocolVersion"`
+	Milestone          string             `json:"milestone"`
+	DeploymentMode     string             `json:"deploymentMode"`
+	DemoMode           bool               `json:"demoMode"`
+	JudgeAccessEnabled bool               `json:"judgeAccessEnabled"`
+	EphemeralStorage   bool               `json:"ephemeralStorage"`
+	Timestamp          string             `json:"timestamp"`
+	DB                 store.HealthStatus `json:"db"`
+	NonceDBOK          bool               `json:"nonceDbOk"`
 }
 
 func NewServer(
@@ -69,7 +75,7 @@ func NewServer(
 		cfg:      cfg,
 		db:       db,
 		nonces:   nonces,
-		auth:     auth.NewAuthenticator(db, cfg.DemoMode),
+		auth:     auth.NewAuthenticator(db, cfg.DemoMode || cfg.IsPublicReadOnly()),
 		registry: reg,
 		router:   rtr,
 		limiter:  limiter,
@@ -81,6 +87,7 @@ func NewServer(
 	s.registerTrustRoutes(mux)
 	s.registerWorkflowRoutes(mux)
 	s.registerDemoRoutes(mux)
+	s.registerJudgeRoutes(mux)
 
 	var h http.Handler = mux
 	h = s.rateLimitMiddleware(h)
@@ -130,6 +137,54 @@ func (s *Server) SetOrchestrator(o *orchestrator.Service) {
 // SetSimulator wires M5 local-only attack simulator routes (active only when TM_DEMO_MODE=true).
 func (s *Server) SetSimulator(sim *demo.Simulator) {
 	s.sim = sim
+}
+
+// SetJudgeSession binds the dedicated read-only demo org and server-side token used ONLY to mint
+// HttpOnly; Secure; SameSite=Lax cookies in public-readonly deployment mode. Never exposed in JSON/logs.
+func (s *Server) SetJudgeSession(org store.Organization, token string) {
+	s.judgeOrg = org
+	s.judgeToken = token
+}
+
+func (s *Server) registerJudgeRoutes(mux *http.ServeMux) {
+	if !s.cfg.IsPublicReadOnly() {
+		return
+	}
+	mux.HandleFunc("POST /tm/v1/judge/session", s.handleJudgeSession)
+	mux.HandleFunc("POST /tm/v1/judge/logout", s.handleJudgeLogout)
+}
+
+type judgeSessionRequest struct {
+	Code string `json:"code"`
+}
+
+func (s *Server) handleJudgeSession(w http.ResponseWriter, r *http.Request) {
+	if !s.cfg.IsPublicReadOnly() || s.judgeToken == "" {
+		writeError(w, r, http.StatusNotFound, "JUDGE_ACCESS_DISABLED", "Public read-only judge access is not enabled")
+		return
+	}
+	if s.cfg.JudgeAccessCode != "" {
+		var req judgeSessionRequest
+		if _, err := readJSONLimited(w, r, maxSmallBodyBytes, &req); err != nil {
+			writeError(w, r, http.StatusBadRequest, "INVALID_JSON", "Invalid request body")
+			return
+		}
+		if subtle.ConstantTimeCompare([]byte(strings.TrimSpace(req.Code)), []byte(s.cfg.JudgeAccessCode)) != 1 {
+			writeError(w, r, http.StatusUnauthorized, "INVALID_ACCESS_CODE", "Invalid judge access code")
+			return
+		}
+	}
+	auth.SetDemoSessionCookie(w, s.judgeToken, s.cfg.CookieSecure)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"organization": s.judgeOrg,
+		"readOnly":     true,
+		"cookieAuth":   true,
+	})
+}
+
+func (s *Server) handleJudgeLogout(w http.ResponseWriter, _ *http.Request) {
+	auth.ClearDemoSessionCookie(w, s.cfg.CookieSecure)
+	writeJSON(w, http.StatusOK, map[string]any{"loggedOut": true})
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -211,15 +266,22 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	mode := s.cfg.DeploymentMode
+	if mode == "" {
+		mode = config.DeploymentLocal
+	}
 	writeJSON(w, httpCode, HealthResponse{
-		Status:          statusText,
-		Service:         "trustmesh-hub",
-		ProtocolVersion: config.ProtocolVersion,
-		Milestone:       "M6",
-		DemoMode:        s.cfg.DemoMode,
-		Timestamp:       time.Now().UTC().Format(time.RFC3339),
-		DB:              dbStatus,
-		NonceDBOK:       nonceOK,
+		Status:             statusText,
+		Service:            "trustmesh-hub",
+		ProtocolVersion:    config.ProtocolVersion,
+		Milestone:          "M6",
+		DeploymentMode:     mode,
+		DemoMode:           s.cfg.DemoMode,
+		JudgeAccessEnabled: s.cfg.IsPublicReadOnly() && s.judgeToken != "",
+		EphemeralStorage:   s.cfg.IsPublicReadOnly(),
+		Timestamp:          time.Now().UTC().Format(time.RFC3339),
+		DB:                 dbStatus,
+		NonceDBOK:          nonceOK,
 	})
 }
 
@@ -229,6 +291,10 @@ type createOrgRequest struct {
 }
 
 func (s *Server) handleCreateOrganization(w http.ResponseWriter, r *http.Request) {
+	if s.cfg.IsPublicReadOnly() {
+		writeError(w, r, http.StatusForbidden, "PUBLIC_READ_ONLY_MODE", "Organization creation is disabled in public read-only mode")
+		return
+	}
 	count, err := s.db.CountOrganizations(r.Context())
 	if err != nil {
 		s.logger.Error("count organizations failed", "error", err)
@@ -598,7 +664,7 @@ func (s *Server) handleDeleteAgent(w http.ResponseWriter, r *http.Request, calle
 }
 
 func (s *Server) handleListSecurityEvents(w http.ResponseWriter, r *http.Request, caller store.AuthIdentity) {
-	if caller.Role != store.RoleAdmin && !(s.cfg.DemoMode && caller.Role == store.RoleDemo) {
+	if caller.Role != store.RoleAdmin && !((s.cfg.DemoMode || s.cfg.IsPublicReadOnly()) && caller.Role == store.RoleDemo) {
 		writeError(w, r, http.StatusForbidden, "FORBIDDEN", "Admin role required")
 		return
 	}
@@ -612,7 +678,7 @@ func (s *Server) handleListSecurityEvents(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) handleListAuditEvents(w http.ResponseWriter, r *http.Request, caller store.AuthIdentity) {
-	if caller.Role != store.RoleAdmin && !(s.cfg.DemoMode && caller.Role == store.RoleDemo) {
+	if caller.Role != store.RoleAdmin && !((s.cfg.DemoMode || s.cfg.IsPublicReadOnly()) && caller.Role == store.RoleDemo) {
 		writeError(w, r, http.StatusForbidden, "FORBIDDEN", "Admin role required")
 		return
 	}

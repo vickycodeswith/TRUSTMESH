@@ -1,0 +1,35 @@
+# Render Blueprint for TRUSTMESH $0 Public Read-Only Hackathon Deployment
+# Free tier note: Render free web services have an ephemeral filesystem (no persistent disks).
+# On every cold start or redeploy, cmd/render deterministically initializes SQLite, starts
+# loopback-only workers (127.0.0.1:8101-8103), seeds one real 3-agent workflow and 3 real
+# attack runs, and serves read-only judge access via HttpOnly; Secure; SameSite=Lax cookies.
+services:
+  - type: web
+    name: trustmesh-hub
+    runtime: go
+    plan: free
+    rootDir: backend
+    buildCommand: CGO_ENABLED=0 go build -trimpath -o bin/render ./cmd/render
+    startCommand: ./bin/render
+    healthCheckPath: /tm/v1/health
+    envVars:
+      - key: TM_DEPLOYMENT_MODE
+        value: public-readonly
+      - key: TM_DEMO_MODE
+        value: "false"
+      - key: TM_COOKIE_SECURE
+        value: "true"
+      - key: TM_SEED_DEMO_DATA
+        value: "true"
+      - key: TM_LLM_PROVIDER
+        value: none
+      - key: TM_DB_PATH
+        value: /tmp/trustmesh-data/trustmesh.db
+      - key: TM_NONCE_DB_PATH
+        value: /tmp/trustmesh-data/nonces.db
+      - key: TM_HUB_KEY_PATH
+        value: /tmp/trustmesh-data/keys/hub.seed
+      - key: TM_HUB_SEED_HEX
+        sync: false # Optional 64-hex (32-byte) secret for stable Hub Ed25519 identity across restarts
+      - key: TM_JUDGE_ACCESS_CODE
+        sync: false # Optional passcode for POST /tm/v1/judge/session (unset = one-click read-only judge view)

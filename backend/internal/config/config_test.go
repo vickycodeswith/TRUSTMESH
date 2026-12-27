@@ -78,3 +78,54 @@ func TestLoadDemoModeLoopbackEnforcement(t *testing.T) {
 		}
 	})
 }
+
+func TestLoadPublicReadOnlyValidation(t *testing.T) {
+	t.Run("uses_render_PORT_and_secure_defaults", func(t *testing.T) {
+		t.Setenv("TM_DEPLOYMENT_MODE", DeploymentPublicReadOnly)
+		t.Setenv("TM_ADDR", "")
+		t.Setenv("PORT", "10000")
+		t.Setenv("TM_DEMO_MODE", "false")
+		t.Setenv("TM_COOKIE_SECURE", "")
+		t.Setenv("TM_HUB_SEED_HEX", "")
+		t.Setenv("TM_LLM_PROVIDER", "none")
+
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("expected valid public-readonly config, got %v", err)
+		}
+		if cfg.Addr != "0.0.0.0:10000" || !cfg.IsPublicReadOnly() || !cfg.CookieSecure || !cfg.AllowLoopback || !cfg.SeedDemoData {
+			t.Fatalf("unexpected public-readonly config: %+v", cfg)
+		}
+	})
+
+	t.Run("rejects_demo_mode_insecure_cookie_and_bad_seed", func(t *testing.T) {
+		t.Setenv("TM_DEPLOYMENT_MODE", DeploymentPublicReadOnly)
+		t.Setenv("PORT", "10000")
+		t.Setenv("TM_ADDR", "")
+		t.Setenv("TM_LLM_PROVIDER", "none")
+
+		t.Setenv("TM_DEMO_MODE", "true")
+		if _, err := Load(); err == nil {
+			t.Errorf("expected error when TM_DEMO_MODE=true in public-readonly mode")
+		}
+		t.Setenv("TM_DEMO_MODE", "false")
+
+		t.Setenv("TM_COOKIE_SECURE", "false")
+		if _, err := Load(); err == nil {
+			t.Errorf("expected error when TM_COOKIE_SECURE=false in public-readonly mode")
+		}
+		t.Setenv("TM_COOKIE_SECURE", "true")
+
+		t.Setenv("TM_HUB_SEED_HEX", "abcd")
+		if _, err := Load(); err == nil {
+			t.Errorf("expected error for short TM_HUB_SEED_HEX")
+		}
+	})
+
+	t.Run("rejects_unknown_deployment_mode", func(t *testing.T) {
+		t.Setenv("TM_DEPLOYMENT_MODE", "staging-unsafe")
+		if _, err := Load(); err == nil {
+			t.Errorf("expected error for invalid TM_DEPLOYMENT_MODE")
+		}
+	})
+}

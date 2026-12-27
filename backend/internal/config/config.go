@@ -10,25 +10,32 @@ import (
 )
 
 const (
-	DefaultAddr         = "127.0.0.1:8080"
-	DefaultDBPath       = "./data/trustmesh.db"
-	DefaultNonceDBPath  = "./data/nonces.db"
-	DefaultHubKeyPath   = "./data/keys/hub.seed"
-	DefaultMaxBodyBytes = int64(4 << 20)
-	DefaultLLMProvider  = "none"
-	DefaultRateLimitRPS = 25.0
-	DefaultRateBurst    = 50
-	ProtocolVersion     = "1.0.1"
+	DefaultAddr              = "127.0.0.1:8080"
+	DefaultDBPath            = "./data/trustmesh.db"
+	DefaultNonceDBPath       = "./data/nonces.db"
+	DefaultHubKeyPath        = "./data/keys/hub.seed"
+	DefaultMaxBodyBytes      = int64(4 << 20)
+	DefaultLLMProvider       = "none"
+	DefaultRateLimitRPS      = 25.0
+	DefaultRateBurst         = 50
+	ProtocolVersion          = "1.0.1"
+	DeploymentLocal          = "local"
+	DeploymentPublicReadOnly = "public-readonly"
 )
 
 type Config struct {
+	DeploymentMode       string
 	Addr                 string
 	DBPath               string
 	NonceDBPath          string
 	HubKeyPath           string
+	HubSeedHex           string // Optional 64-hex Ed25519 seed for stable ephemeral-host identity; never logged.
+	JudgeAccessCode      string // Optional passcode for POST /tm/v1/judge/session; never logged.
+	CookieSecure         bool
 	DemoMode             bool
 	AllowLoopback        bool
 	AllowedLoopbackPorts []int
+	SeedDemoData         bool
 	MaxBodyBytes         int64
 	RateLimitRPS         float64
 	RateLimitBurst       int
@@ -36,15 +43,42 @@ type Config struct {
 	LogLevel             slog.Level
 }
 
+// IsPublicReadOnly reports whether the service is running in Render-safe public read-only judge mode.
+func (c Config) IsPublicReadOnly() bool {
+	return c.DeploymentMode == DeploymentPublicReadOnly
+}
+
 func Load() (Config, error) {
+	mode := strings.ToLower(envOrDefault("TM_DEPLOYMENT_MODE", DeploymentLocal))
+	if mode != DeploymentLocal && mode != DeploymentPublicReadOnly {
+		return Config{}, fmt.Errorf("invalid TM_DEPLOYMENT_MODE %q: must be %q or %q", mode, DeploymentLocal, DeploymentPublicReadOnly)
+	}
+
+	defaultAddr := DefaultAddr
+	if mode == DeploymentPublicReadOnly {
+		if port := strings.TrimSpace(os.Getenv("PORT")); port != "" {
+			if p, err := strconv.Atoi(port); err != nil || p < 1 || p > 65535 {
+				return Config{}, fmt.Errorf("invalid PORT %q: must be 1-65535", port)
+			}
+			defaultAddr = "0.0.0.0:" + port
+		} else {
+			defaultAddr = "0.0.0.0:10000"
+		}
+	}
+
 	cfg := Config{
-		Addr:                 envOrDefault("TM_ADDR", DefaultAddr),
+		DeploymentMode:       mode,
+		Addr:                 envOrDefault("TM_ADDR", defaultAddr),
 		DBPath:               envOrDefault("TM_DB_PATH", DefaultDBPath),
 		NonceDBPath:          envOrDefault("TM_NONCE_DB_PATH", DefaultNonceDBPath),
 		HubKeyPath:           envOrDefault("TM_HUB_KEY_PATH", DefaultHubKeyPath),
+		HubSeedHex:           strings.TrimSpace(os.Getenv("TM_HUB_SEED_HEX")),
+		JudgeAccessCode:      strings.TrimSpace(os.Getenv("TM_JUDGE_ACCESS_CODE")),
+		CookieSecure:         envBool("TM_COOKIE_SECURE", mode == DeploymentPublicReadOnly),
 		DemoMode:             envBool("TM_DEMO_MODE", false),
-		AllowLoopback:        envBool("TM_ALLOW_LOOPBACK", false),
+		AllowLoopback:        envBool("TM_ALLOW_LOOPBACK", mode == DeploymentPublicReadOnly),
 		AllowedLoopbackPorts: defaultLoopbackPorts(),
+		SeedDemoData:         envBool("TM_SEED_DEMO_DATA", mode == DeploymentPublicReadOnly),
 		MaxBodyBytes:         DefaultMaxBodyBytes,
 		RateLimitRPS:         DefaultRateLimitRPS,
 		RateLimitBurst:       DefaultRateBurst,
@@ -98,6 +132,20 @@ func Load() (Config, error) {
 	}
 	if cfg.DemoMode && !isLoopbackListenAddr(cfg.Addr) {
 		return Config{}, fmt.Errorf("TM_DEMO_MODE=true requires loopback TM_ADDR (got %q)", cfg.Addr)
+	}
+	if cfg.IsPublicReadOnly() {
+		if cfg.DemoMode {
+			return Config{}, fmt.Errorf("TM_DEMO_MODE=true is forbidden when TM_DEPLOYMENT_MODE=%q", DeploymentPublicReadOnly)
+		}
+		if !cfg.CookieSecure {
+			return Config{}, fmt.Errorf("TM_COOKIE_SECURE must be true when TM_DEPLOYMENT_MODE=%q", DeploymentPublicReadOnly)
+		}
+		if len(cfg.AllowedLoopbackPorts) == 0 {
+			return Config{}, fmt.Errorf("TM_ALLOWED_LOOPBACK_PORTS must not be empty in %q mode", DeploymentPublicReadOnly)
+		}
+		if cfg.HubSeedHex != "" && len(cfg.HubSeedHex) != 64 {
+			return Config{}, fmt.Errorf("TM_HUB_SEED_HEX must be exactly 64 hex characters (32 bytes)")
+		}
 	}
 
 	return cfg, nil

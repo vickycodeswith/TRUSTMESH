@@ -77,7 +77,7 @@ func WithIdentity(ctx context.Context, id store.AuthIdentity) context.Context {
 	return context.WithValue(ctx, identityKey, id)
 }
 
-// SetDemoSessionCookie sets a hardened read-only HttpOnly session cookie for local demo mode.
+// SetDemoSessionCookie sets a hardened read-only HttpOnly session cookie for demo/judge access.
 func SetDemoSessionCookie(w http.ResponseWriter, token string, secure bool) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     DemoSessionCookie,
@@ -87,6 +87,19 @@ func SetDemoSessionCookie(w http.ResponseWriter, token string, secure bool) {
 		SameSite: http.SameSiteLaxMode,
 		Secure:   secure,
 		MaxAge:   3600,
+	})
+}
+
+// ClearDemoSessionCookie expires the read-only demo session cookie immediately.
+func ClearDemoSessionCookie(w http.ResponseWriter, secure bool) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     DemoSessionCookie,
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   secure,
+		MaxAge:   -1,
 	})
 }
 

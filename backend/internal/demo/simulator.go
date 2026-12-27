@@ -288,6 +288,12 @@ func (s *Simulator) Reset(ctx context.Context, caller store.AuthIdentity) (Reset
 
 // Shutdown closes all simulator-owned ephemeral HTTP servers cleanly on Hub exit.
 func (s *Simulator) Shutdown() {
+	s.CloseEphemeralServers()
+}
+
+// CloseEphemeralServers stops simulator-owned temporary HTTP servers and removes their temporary
+// loopback ports while preserving completed AttackRun evidence in memory (useful on low-RAM hosts).
+func (s *Simulator) CloseEphemeralServers() {
 	s.mu.Lock()
 	servers := append([]ownedServer{}, s.ownedServers...)
 	ports := append([]int{}, s.tempPorts...)

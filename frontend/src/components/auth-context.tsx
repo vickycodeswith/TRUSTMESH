@@ -10,15 +10,19 @@ import {
 } from "react";
 import type { HealthResponse, Organization } from "@/lib/types";
 
+type SessionKind = "none" | "bearer" | "cookie";
+
 interface AuthContextValue {
   apiKey: string;
   org: Organization | null;
+  sessionKind: SessionKind;
   connected: boolean;
   connecting: boolean;
   authError: string | null;
   health: HealthResponse | null;
   healthError: string | null;
   connect: (rawKey: string) => Promise<boolean>;
+  connectJudge: (accessCode?: string) => Promise<boolean>;
   disconnect: () => void;
   refreshHealth: () => Promise<void>;
   apiFetch: <T>(path: string, init?: RequestInit) => Promise<T>;
@@ -39,8 +43,10 @@ export class APIError extends Error {
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Held strictly in React memory — NEVER written to localStorage, sessionStorage, or URLs.
+  // In public-readonly mode, auth uses an HttpOnly; Secure; SameSite=Lax cookie managed by the Hub.
   const [apiKey, setApiKey] = useState("");
   const [org, setOrg] = useState<Organization | null>(null);
+  const [sessionKind, setSessionKind] = useState<SessionKind>("none");
   const [connecting, setConnecting] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -49,7 +55,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshHealth = useCallback(async () => {
     try {
-      const res = await fetch("/tm/v1/health", { cache: "no-store" });
+      const res = await fetch("/tm/v1/health", {
+        cache: "no-store",
+        credentials: "include",
+      });
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
       }
@@ -70,6 +79,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => clearInterval(id);
   }, [refreshHealth]);
 
+  // Recover an active HttpOnly read-only judge session automatically on page reload.
+  useEffect(() => {
+    if (!health?.judgeAccessEnabled || sessionKind !== "none") return;
+    let cancelled = false;
+    fetch("/tm/v1/organizations/me", {
+      cache: "no-store",
+      credentials: "include",
+    })
+      .then(async (res) => {
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as Organization;
+        if (!cancelled && data.role === "demo") {
+          setOrg(data);
+          setSessionKind("cookie");
+        }
+      })
+      .catch(() => {
+        // Not signed in yet — stay disconnected honestly.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [health?.judgeAccessEnabled, sessionKind]);
+
   const connect = useCallback(async (rawKey: string): Promise<boolean> => {
     const trimmed = rawKey.trim();
     if (!trimmed) {
@@ -81,6 +114,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const res = await fetch("/tm/v1/organizations/me", {
         cache: "no-store",
+        credentials: "include",
         headers: { Authorization: `Bearer ${trimmed}` },
       });
       const body = await res.json().catch(() => null);
@@ -90,10 +124,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAuthError(msg);
         setApiKey("");
         setOrg(null);
+        setSessionKind("none");
         return false;
       }
       setApiKey(trimmed);
       setOrg(body as Organization);
+      setSessionKind("bearer");
       setAuthError(null);
       return true;
     } catch (e: unknown) {
@@ -102,17 +138,64 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       );
       setApiKey("");
       setOrg(null);
+      setSessionKind("none");
       return false;
     } finally {
       setConnecting(false);
     }
   }, []);
 
+  const connectJudge = useCallback(
+    async (accessCode?: string): Promise<boolean> => {
+      setConnecting(true);
+      setAuthError(null);
+      try {
+        const res = await fetch("/tm/v1/judge/session", {
+          method: "POST",
+          cache: "no-store",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            accessCode ? { code: accessCode.trim() } : {}
+          ),
+        });
+        const body = await res.json().catch(() => null);
+        if (!res.ok) {
+          const msg =
+            body?.error?.message ||
+            `Read-only judge login failed (HTTP ${res.status})`;
+          setAuthError(msg);
+          return false;
+        }
+        setApiKey("");
+        setOrg(body.organization as Organization);
+        setSessionKind("cookie");
+        setAuthError(null);
+        return true;
+      } catch (e: unknown) {
+        setAuthError(
+          e instanceof Error ? e.message : "Unable to reach TRUSTMESH Hub"
+        );
+        return false;
+      } finally {
+        setConnecting(false);
+      }
+    },
+    []
+  );
+
   const disconnect = useCallback(() => {
+    if (sessionKind === "cookie") {
+      void fetch("/tm/v1/judge/logout", {
+        method: "POST",
+        credentials: "include",
+      }).catch(() => {});
+    }
     setApiKey("");
     setOrg(null);
+    setSessionKind("none");
     setAuthError(null);
-  }, []);
+  }, [sessionKind]);
 
   const apiFetch = useCallback(
     async <T,>(path: string, init?: RequestInit): Promise<T> => {
@@ -126,12 +209,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch(path, {
         ...init,
         cache: "no-store",
+        credentials: "include",
         headers,
       });
       const body = await res.json().catch(() => null);
       if (!res.ok) {
         const code = body?.error?.code || `HTTP_${res.status}`;
-        const msg = body?.error?.message || `Request failed (HTTP ${res.status})`;
+        const msg =
+          body?.error?.message || `Request failed (HTTP ${res.status})`;
         throw new APIError(code, msg, res.status);
       }
       return body as T;
@@ -143,12 +228,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     () => ({
       apiKey,
       org,
-      connected: Boolean(apiKey && org),
+      sessionKind,
+      connected: Boolean(org && (apiKey || sessionKind === "cookie")),
       connecting,
       authError,
       health,
       healthError,
       connect,
+      connectJudge,
       disconnect,
       refreshHealth,
       apiFetch,
@@ -156,11 +243,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [
       apiKey,
       org,
+      sessionKind,
       connecting,
       authError,
       health,
       healthError,
       connect,
+      connectJudge,
       disconnect,
       refreshHealth,
       apiFetch,

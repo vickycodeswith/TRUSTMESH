@@ -11,7 +11,10 @@ export interface HealthResponse {
   service: string;
   protocolVersion: string;
   milestone: string;
+  deploymentMode?: string;
   demoMode: boolean;
+  judgeAccessEnabled?: boolean;
+  ephemeralStorage?: boolean;
   timestamp: string;
   db: DBHealthStatus;
   nonceDbOk: boolean;

@@ -8,22 +8,27 @@ import (
 	"trustmesh/internal/store"
 )
 
-// registerDemoRoutes mounts the local-only attack simulator ONLY when TM_DEMO_MODE=true.
-// When demo mode is disabled, these routes are not registered and return 404.
+// registerDemoRoutes mounts:
+//   - GET /tm/v1/demo/{status,runs,runs/{id}} when TM_DEMO_MODE=true OR TM_DEPLOYMENT_MODE=public-readonly.
+//   - POST /tm/v1/demo/attacks/{kind} and POST /tm/v1/demo/reset ONLY when TM_DEMO_MODE=true (local mode).
+//
+// When neither is enabled, none of these routes are registered (404).
 func (s *Server) registerDemoRoutes(mux *http.ServeMux) {
-	if !s.cfg.DemoMode {
+	if !s.cfg.DemoMode && !s.cfg.IsPublicReadOnly() {
 		return
 	}
 	mux.HandleFunc("GET /tm/v1/demo/status", s.requireAuth(s.handleDemoStatus))
 	mux.HandleFunc("GET /tm/v1/demo/runs", s.requireAuth(s.handleDemoListRuns))
 	mux.HandleFunc("GET /tm/v1/demo/runs/{id}", s.requireAuth(s.handleDemoGetRun))
-	mux.HandleFunc("POST /tm/v1/demo/attacks/{kind}", s.requireAuth(s.handleDemoRunAttack))
-	mux.HandleFunc("POST /tm/v1/demo/reset", s.requireAuth(s.handleDemoReset))
+	if s.cfg.DemoMode && !s.cfg.IsPublicReadOnly() {
+		mux.HandleFunc("POST /tm/v1/demo/attacks/{kind}", s.requireAuth(s.handleDemoRunAttack))
+		mux.HandleFunc("POST /tm/v1/demo/reset", s.requireAuth(s.handleDemoReset))
+	}
 }
 
 func (s *Server) authorizeDemoRead(w http.ResponseWriter, r *http.Request, caller store.AuthIdentity) bool {
-	if !s.cfg.DemoMode || s.sim == nil {
-		writeError(w, r, http.StatusNotFound, "SIMULATOR_DISABLED", "Attack simulator requires TM_DEMO_MODE=true")
+	if (!s.cfg.DemoMode && !s.cfg.IsPublicReadOnly()) || s.sim == nil {
+		writeError(w, r, http.StatusNotFound, "SIMULATOR_DISABLED", "Attack simulator evidence is not enabled")
 		return false
 	}
 	if caller.Role != store.RoleAdmin && caller.Role != store.RoleDemo {
@@ -34,8 +39,8 @@ func (s *Server) authorizeDemoRead(w http.ResponseWriter, r *http.Request, calle
 }
 
 func (s *Server) authorizeDemoWrite(w http.ResponseWriter, r *http.Request, caller store.AuthIdentity) bool {
-	if !s.cfg.DemoMode || s.sim == nil {
-		writeError(w, r, http.StatusNotFound, "SIMULATOR_DISABLED", "Attack simulator requires TM_DEMO_MODE=true")
+	if s.cfg.IsPublicReadOnly() || !s.cfg.DemoMode || s.sim == nil {
+		writeError(w, r, http.StatusNotFound, "SIMULATOR_DISABLED", "Attack simulator mutations require local TM_DEMO_MODE=true")
 		return false
 	}
 	if caller.Role == store.RoleDemo {

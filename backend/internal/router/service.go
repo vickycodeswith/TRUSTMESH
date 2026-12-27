@@ -13,8 +13,10 @@ import (
 	"trustmesh/internal/a2a"
 	"trustmesh/internal/crypto"
 	"trustmesh/internal/registry"
+	"trustmesh/internal/reputation"
 	"trustmesh/internal/security"
 	"trustmesh/internal/store"
+	"trustmesh/internal/trust"
 )
 
 const (
@@ -26,6 +28,7 @@ const (
 type Service struct {
 	db     *store.DB
 	reg    *registry.Service
+	trust  *trust.Service
 	client *a2a.Client
 	mu     sync.RWMutex
 	subs   map[string]map[chan a2a.StreamResponse]struct{}
@@ -38,6 +41,11 @@ func NewService(db *store.DB, reg *registry.Service, validator *security.Endpoin
 		client: a2a.NewClient(validator, 30*time.Second),
 		subs:   make(map[string]map[chan a2a.StreamResponse]struct{}),
 	}
+}
+
+// SetTrustService wires M3 receipt issuance, deterministic verification, and reputation updates.
+func (s *Service) SetTrustService(ts *trust.Service) {
+	s.trust = ts
 }
 
 // ResolveVisibleAgentCard returns the canonical A2A v1.0.1 AgentCard stored for a visible agent.
@@ -81,6 +89,9 @@ func (s *Service) SendMessage(
 	if resp.Task != nil {
 		if err := s.persistTaskSnapshot(ctx, caller, callerKey.AgentID, target, resp.Task, "task", a2a.StreamResponse{Task: resp.Task}); err != nil {
 			return a2a.SendMessageResponse{}, a2a.ErrInternal("failed to persist task")
+		}
+		if s.trust != nil && resp.Task.Status.State.IsTerminal() {
+			_, _ = s.trust.IssueReceiptAndVerify(ctx, resp.Task.ID)
 		}
 		s.publish(resp.Task.ID, a2a.StreamResponse{Task: resp.Task})
 		s.recordAudit(ctx, "agent", callerKey.AgentID, caller.OrgID, "a2a.send_message", "task", resp.Task.ID, "allowed",
@@ -146,6 +157,9 @@ func (s *Service) SendStreamingMessage(
 					Metadata:  ev.StatusUpdate.Metadata,
 				}
 				_ = s.persistTaskSnapshot(ctx, caller, callerKey.AgentID, target, t, "status_update", ev)
+				if s.trust != nil && ev.StatusUpdate.Status.State.IsTerminal() {
+					_, _ = s.trust.IssueReceiptAndVerify(ctx, tid)
+				}
 				s.publish(tid, ev)
 			}
 		} else if ev.ArtifactUpdate != nil {
@@ -365,6 +379,9 @@ func (s *Service) HandleJSONRPC(
 		}
 		if out.Task != nil {
 			_ = s.persistTaskSnapshot(ctx, caller, callerKey.AgentID, target, out.Task, "task", a2a.StreamResponse{Task: out.Task})
+			if s.trust != nil && out.Task.Status.State.IsTerminal() {
+				_, _ = s.trust.IssueReceiptAndVerify(ctx, out.Task.ID)
+			}
 			s.publish(out.Task.ID, a2a.StreamResponse{Task: out.Task})
 			s.recordAudit(ctx, "agent", callerKey.AgentID, caller.OrgID, "a2a.send_message_jsonrpc", "task", out.Task.ID, "allowed",
 				map[string]any{"targetAgentId": target.ID, "state": string(out.Task.Status.State)})
@@ -444,6 +461,33 @@ func (s *Service) authorizeAndVerifyRoute(
 			Message:    fmt.Sprintf("target agent is %s", target.Status),
 			HTTPStatus: http.StatusForbidden,
 			GRPCStatus: "PERMISSION_DENIED",
+		}
+	}
+	// Operational recovery never overrides trust eligibility: always check reputation trustState
+	// independently of agents.status and fail closed if the trust snapshot cannot be read.
+	if s.trust != nil {
+		snap, tErr := s.trust.GetOrComputeSnapshot(ctx, target.ID)
+		if tErr != nil {
+			return store.AgentRecord{}, store.AgentKeyRecord{}, "", a2a.ErrInternal("failed to verify target trust eligibility")
+		}
+		if snap.TrustState == reputation.StateQuarantined {
+			_ = s.db.RecordSecurityEvent(ctx, store.SecurityEvent{
+				Severity:   "warn",
+				Category:   "routing",
+				OrgID:      caller.OrgID,
+				AgentID:    target.ID,
+				Outcome:    "blocked",
+				ReasonCode: "TARGET_AGENT_QUARANTINED",
+				Summary:    fmt.Sprintf("Blocked A2A call to trust-quarantined agent %s (operational status %s)", target.ID, target.Status),
+				CreatedAt:  time.Now().UTC().Format(time.RFC3339),
+			})
+			return store.AgentRecord{}, store.AgentKeyRecord{}, "", &a2a.ProtocolError{
+				Code:       a2a.CodeUnsupportedOperation,
+				Reason:     "TARGET_AGENT_QUARANTINED",
+				Message:    "target agent trust state is QUARANTINED",
+				HTTPStatus: http.StatusForbidden,
+				GRPCStatus: "PERMISSION_DENIED",
+			}
 		}
 	}
 	callerKey, err := s.reg.VerifySignedAgentRequest(ctx, hdr, method, pathAndQuery, target.ID, rawBody, caller.OrgID)

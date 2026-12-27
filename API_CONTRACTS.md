@@ -1,7 +1,7 @@
 # TRUSTMESH — API Contracts (`/tm/v1/*` & Canonical A2A v1.0.1)
 
 **Last updated:** 2026-12-28
-**Status:** `GET /tm/v1/health` (M0), Identity/Registry/Security/Audit endpoints (M1), and Canonical A2A v1.0.1 + `/tm/v1/tasks*` endpoints (M2) are **implemented and tested**. M3–M5 endpoints (`receipts`, `trust`, `demo`, `pause`/`stop`) remain planned.
+**Status:** `GET /tm/v1/health` (M0), Identity/Registry/Security/Audit (M1), Canonical A2A v1.0.1 + `/tm/v1/tasks*` (M2), and Trust/Receipts/Reviews/Reputation/Recovery (M3) are **implemented and tested**. M4–M5 endpoints (`POST /tm/v1/tasks`, `pause`/`stop`, `demo/*`) remain planned.
 
 ---
 
@@ -72,18 +72,21 @@
 | `GET /tm/v1/tasks/{id}` | Scoped Org / Demo Cookie | **Implemented (M2)** | Task detail + `task_assignments` |
 | `GET /tm/v1/tasks/{id}/events` | Scoped Org / Demo Cookie | **Implemented (M2)** | Ordered task event timeline (`?stream=true` for filtered SSE) |
 | `POST /tm/v1/tasks` | Org Bearer / Agent Sig | Planned (M4) | Submit orchestrated task to `coordinator` |
-| `GET /tm/v1/tasks/{id}/receipts` | Scoped Org / Demo Cookie | Planned (M3) | Cryptographic `execution_receipts` + `evidence_records` |
+| `GET /tm/v1/tasks/{id}/receipts` | Scoped Org / Demo Cookie | **Implemented (M3)** | Immutable Hub-signed `execution_receipts` + `evidence_records` |
+| `POST /tm/v1/tasks/{id}/receipts` | Scoped Org (non-demo) | **Implemented (M3)** | Idempotently computes deterministic receipt strictly from persisted task (ignores client verdict claims) |
 | `POST /tm/v1/tasks/{id}/pause` | Owner Org / `admin` | Planned (M4) | Human pause control |
 | `POST /tm/v1/tasks/{id}/stop` | Owner Org / `admin` | Planned (M4) | Human stop/cancel control |
 
-### Trust, Reviews & Reputation *(M3)*
-| Method & Path | Auth | Purpose |
-|---|---|---|
-| `GET /tm/v1/trust` | Org Bearer / Demo Cookie | Trust overview: scores, quarantined agents, verification stats, formula parameters |
-| `GET /tm/v1/trust/agents/{id}` | Org Bearer / Demo Cookie | Detailed component breakdown ($I, R_{\text{rel}}, V, S_{\text{rev}}, P_{\text{tamper}}$) & snapshots |
-| `POST /tm/v1/trust/reviews` | Reviewer Agent Ed25519 Sig | Submit receipt-backed review (enforces all 6 hard gates; `403`/`409` on invalid/duplicate/self-review) |
-| `GET /tm/v1/trust/reviews` | Scoped Org / Demo Cookie | List reviews with `effectiveWeight`, damping reason, and receipt hash |
-| `GET /tm/v1/trust/events` | Scoped Org / Demo Cookie | Reputation event ledger (`identity`, `task_outcome`, `verification`, `review`, `penalty`, `quarantine`, `recovery`) |
+### Trust, Reviews & Reputation *(M3 Implemented)*
+| Method & Path | Auth | Status | Purpose |
+|---|---|---|---|
+| `GET /tm/v1/trust` | Org Bearer / Demo Cookie | **Implemented (M3)** | Trust overview: model formula/disclaimer, Hub public key info, state counts, snapshots, quarantined agents |
+| `GET /tm/v1/trust/agents/{id}` | Scoped Org / Demo Cookie | **Implemented (M3)** | Detailed snapshot, `recomputedMatch`, explanation, recent events |
+| `GET /tm/v1/trust/agents/{id}/recompute` | Scoped Org / Demo Cookie | **Implemented (M3)** | Recomputes score strictly from stored evidence & verifies exact match |
+| `POST /tm/v1/trust/agents/{id}/recover` | `admin` Bearer | **Implemented (M3)** | Lifts operational quarantine while preserving negative evidence history |
+| `POST /tm/v1/trust/reviews` | Reviewer Org Bearer + Agent Ed25519 Sig | **Implemented (M3)** | 8-gate receipt-backed review submission (`403`/`409`/`401` logged to `security_events`) |
+| `GET /tm/v1/trust/reviews` | Scoped Org / Demo Cookie | **Implemented (M3)** | List reviews with `effectiveWeight`, `sybilRiskScore`, and `sybilFlagsJson` |
+| `GET /tm/v1/trust/events` | Scoped Org / Demo Cookie | **Implemented (M3)** | Append-only reputation event ledger |
 
 ### Security, Audit & Demo *(M1 / M5)*
 | Method & Path | Auth | Purpose |

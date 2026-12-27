@@ -21,6 +21,7 @@ import (
 	"trustmesh/internal/router"
 	"trustmesh/internal/security"
 	"trustmesh/internal/store"
+	"trustmesh/internal/trust"
 )
 
 const (
@@ -34,6 +35,7 @@ type Server struct {
 	auth     *auth.Authenticator
 	registry *registry.Service
 	router   *router.Service
+	trust    *trust.Service
 	limiter  *security.RateLimiter
 	logger   *slog.Logger
 	handler  http.Handler
@@ -72,6 +74,7 @@ func NewServer(
 	mux := http.NewServeMux()
 	s.registerRoutes(mux)
 	s.registerA2ARoutes(mux)
+	s.registerTrustRoutes(mux)
 
 	var h http.Handler = mux
 	h = s.rateLimitMiddleware(h)
@@ -106,6 +109,11 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 	// Security & Audit
 	mux.HandleFunc("GET /tm/v1/security/events", s.requireAuth(s.handleListSecurityEvents))
 	mux.HandleFunc("GET /tm/v1/audit", s.requireAuth(s.handleListAuditEvents))
+}
+
+// SetTrustService wires M3 trust/reputation handlers and discovery eligibility filtering.
+func (s *Server) SetTrustService(ts *trust.Service) {
+	s.trust = ts
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -191,7 +199,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		Status:          statusText,
 		Service:         "trustmesh-hub",
 		ProtocolVersion: config.ProtocolVersion,
-		Milestone:       "M2",
+		Milestone:       "M3",
 		DemoMode:        s.cfg.DemoMode,
 		Timestamp:       time.Now().UTC().Format(time.RFC3339),
 		DB:              dbStatus,
@@ -455,6 +463,45 @@ func (s *Server) handleDiscoverAgents(w http.ResponseWriter, r *http.Request, ca
 	}
 	if agents == nil {
 		agents = []store.AgentRecord{}
+	}
+
+	minTrustRaw := strings.TrimSpace(r.URL.Query().Get("minTrust"))
+	trustStateFilter := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("trustState")))
+	var minTrust float64
+	hasMinTrust := false
+	if minTrustRaw != "" {
+		v, pErr := strconv.ParseFloat(minTrustRaw, 64)
+		if pErr != nil || v < 0 || v > 1 {
+			writeError(w, r, http.StatusBadRequest, "INVALID_MIN_TRUST", "minTrust must be between 0.0 and 1.0")
+			return
+		}
+		minTrust = v
+		hasMinTrust = true
+	}
+
+	if s.trust != nil {
+		filtered := make([]store.AgentRecord, 0, len(agents))
+		trustMap := make(map[string]store.ReputationSnapshotRecord, len(agents))
+		for _, ag := range agents {
+			snap, tErr := s.trust.GetOrComputeSnapshot(r.Context(), ag.ID)
+			if tErr != nil {
+				continue
+			}
+			// Never surface quarantined agents in standard discovery.
+			if snap.TrustState == "QUARANTINED" && trustStateFilter != "QUARANTINED" {
+				continue
+			}
+			if hasMinTrust && snap.TrustScore < minTrust {
+				continue
+			}
+			if trustStateFilter != "" && snap.TrustState != trustStateFilter {
+				continue
+			}
+			filtered = append(filtered, ag)
+			trustMap[ag.ID] = snap
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"agents": filtered, "trust": trustMap})
+		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"agents": agents})
 }

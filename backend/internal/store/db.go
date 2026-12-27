@@ -24,7 +24,7 @@ var migrationsFS embed.FS
 const (
 	DriverName        = "sqlite"
 	BootstrapVersion  = 1
-	LatestVersion     = 3
+	LatestVersion     = 4
 	ProtocolTargetKey = "protocol_target"
 	ProtocolTargetVal = "1.0.1"
 )

@@ -18,6 +18,7 @@ import (
 	"trustmesh/internal/router"
 	"trustmesh/internal/security"
 	"trustmesh/internal/store"
+	"trustmesh/internal/trust"
 )
 
 func main() {
@@ -64,12 +65,22 @@ func main() {
 		os.Exit(1)
 	}
 
+	hubKP, err := trust.LoadOrCreateHubKeyPair(cfg.HubKeyPath)
+	if err != nil {
+		logger.Error("failed to load or initialize hub signing key", "path", cfg.HubKeyPath, "error", err)
+		os.Exit(1)
+	}
+	defer hubKP.Zero()
+
 	validator := security.NewEndpointValidator(cfg.AllowLoopback, cfg.AllowedLoopbackPorts)
 	limiter := security.NewRateLimiter(cfg.RateLimitRPS, cfg.RateLimitBurst, 4096)
 	reg := registry.NewService(db, nonceStore, validator)
+	trustSvc := trust.NewService(db, nonceStore, hubKP)
 	rtr := router.NewService(db, reg, validator)
+	rtr.SetTrustService(trustSvc)
 
 	handler := api.NewServer(cfg, db, nonceStore, reg, rtr, limiter, logger)
+	handler.SetTrustService(trustSvc)
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           handler,
@@ -112,7 +123,7 @@ func main() {
 			"trustmesh hub listening",
 			"addr", cfg.Addr,
 			"protocolVersion", config.ProtocolVersion,
-			"milestone", "M2",
+			"milestone", "M3",
 			"demoMode", cfg.DemoMode,
 			"allowLoopback", cfg.AllowLoopback,
 			"dbDriver", dbHealth.Driver,

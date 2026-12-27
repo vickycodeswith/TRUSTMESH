@@ -1,7 +1,7 @@
 # TRUSTMESH — Implementation Status
 
 **Last updated:** 2026-12-28
-**Current Phase:** M1 committed (`9ec39af`); **M2 implemented & verified — awaiting user review & commit approval**
+**Current Phase:** M2 committed (`8178133`); **M3 implemented & verified — awaiting user review & commit approval**
 
 ---
 
@@ -11,8 +11,8 @@
 |---|---|---|---|
 | **M0** | Foundation | **DONE (Committed `dc09279`)** | Go `1.27.5` (`arm64`), `go.work`, `modernc.org/sqlite` (WAL, `0600`), `GET /tm/v1/health`, Next.js `15.5.31` shell + same-origin proxy, Apache 2.0 `LICENSE`, `THIRD_PARTY_NOTICES.md`, `Makefile`, `README.md`. |
 | **M1** | Identity & Registry Core | **DONE (Committed `9ec39af`)** | Ed25519 keys, RFC 8785 JCS, RFC 7515 JWS (`EdDSA`) AgentCards, PoP registration, dual-signed key rotation, durable `nonces.db`, SSRF guard, hashed API keys, RBAC, read-only demo cookie, tenant isolation, immutable `audit_events` triggers, config/key/block/delete tests. |
-| **M2** | A2A v1.0.1 Communication | **DONE (Verified, Uncommitted — Awaiting Approval)** | Canonical `lf.a2a.v1` types/validation/errors (`-32001..-32009`), migration `003_a2a_communication.sql` (`tasks`, `task_assignments`, `task_events`), `AgentServer` (`/.well-known/agent-card.json`, HTTP+JSON, JSON-RPC 2.0, SSE, canonical `GET :subscribe`), SSRF-safe signed client, verified Hub router, `/tm/v1/tasks*`, real 2-agent + private-agent integration tests, `docs/A2A_CONFORMANCE.md`. |
-| **M3** | Trust & Reputation Engine | Not started | Receipts, evidence records, Bayesian/EWMA reputation, review gates, quarantine. |
+| **M2** | A2A v1.0.1 Communication | **DONE (Committed `8178133`)** | Canonical `lf.a2a.v1` types/validation/errors (`-32001..-32009`), migration `003_a2a_communication.sql`, `AgentServer` (`/.well-known/agent-card.json`, HTTP+JSON, JSON-RPC 2.0, SSE, canonical `GET :subscribe`), SSRF-safe signed client, verified Hub router, `/tm/v1/tasks*`, real 2-agent integration tests, `docs/A2A_CONFORMANCE.md`. |
+| **M3** | Trust & Reputation Engine | **DONE (Verified, Uncommitted — Awaiting Approval)** | Migration `004_trust_reputation.sql` (immutable `execution_receipts` & `evidence_records`, `reviews`, append-only `reputation_events`, `reputation_snapshots`), Hub-signed receipts, deterministic verifier (`VERIFIED`/`PARTIALLY_VERIFIED`/`FAILED`/`TAMPERED`), explainable reproducible Bayesian/EWMA engine, 8-gate signed reviews, Sybil risk signals, trust states (`UNVERIFIED`/`VERIFIED`/`TRUSTED`/`RESTRICTED`/`QUARANTINED`), auto-quarantine & admin recovery, discovery/router integration, comprehensive tests. |
 | **M4** | Multi-Agent Orchestration | Not started | Coordinator, Researcher, Verifier + deterministic offline corpus. |
 | **M5** | Security & Attack Simulator | Not started | Impersonation, Fake Reviews/Sybil, Bad Work + rogue/backup worker. |
 | **M6** | Professional Frontend | Not started | 12-view SaaS console backed by real API + SSE. |
@@ -60,7 +60,8 @@
 - [x] Canonical A2A v1.0.1 AgentCard validation & `/.well-known/agent-card.json` serving (M2)
 - [x] A2A `SendMessage`, `SendStreamingMessage`, `GetTask`, `ListTasks`, `CancelTask`, canonical `GET :subscribe`, JSON-RPC 2.0, SSE, `urn:trustmesh:ext:trust:v1` (M2)
 - [x] Persisted `tasks`, `task_assignments`, `task_events` + real 2-agent integration tests (M2)
-- [ ] Execution receipts, evidence verification, reputation engine, reviews, quarantine (M3)
+- [x] Immutable Hub-signed receipts, deterministic verifier, reproducible Bayesian/EWMA reputation engine (M3)
+- [x] 8-gate signed reviews, Sybil/collusion signals, quarantine/recovery, discovery & router trust eligibility (M3)
 - [ ] Coordinator, Researcher, Verifier + offline corpus + rerouting (M4)
 - [ ] Three attack simulations + isolated rogue/backup worker (M5)
 - [ ] Full 12-view Next.js dashboard & human controls (M6)

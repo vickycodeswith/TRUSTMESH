@@ -49,11 +49,13 @@
 - **Tests & Docs:** ProtoJSON conformance fixture tests, real 2-agent integration tests over Hub + HTTP + JSON-RPC + SSE, negative security/authz/replay/version tests, `docs/A2A_CONFORMANCE.md`, updated `IMPLEMENTATION_STATUS.md` and `API_CONTRACTS.md`.
 - **Exit criteria:** All tests pass with `CGO_ENABLED=0` and `CGO_ENABLED=1 -race`, builds pass, `references/` clean, no M3+ code started.
 
-### M3 — Trust & Reputation Engine
-- `evidence_records`, `execution_receipts` (SHA-256 hash + hub/agent signatures), `reviews`, `reputation_events`, `reputation_snapshots`.
-- `internal/verifier`: Deterministic contract checker (JSON schema/required fields, citation checks, SHA-256 artifact integrity) + independent peer verifier verdict recording.
-- `internal/reputation`: Documented, explainable formula separating identity ($I$), reliability ($R_{\text{rel}}$), objective verification ($V$), Bayesian receipt-backed reviews ($S_{\text{rev}}$), and tamper penalties ($P_{\text{tamper}}$). Six hard review gates, Sybil/same-org damping, pairwise burst saturation, quarantine & trust recovery rules.
-- Endpoints: `/tm/v1/tasks/{id}/receipts`, `/tm/v1/trust`, `/tm/v1/trust/reviews`, `/tm/v1/trust/events`.
+### M3 — Trust & Reputation Engine *(In Progress — M2 Checkpoint `8178133`)*
+- **Database migration (`004_trust_reputation.sql`):** `execution_receipts` (immutable), `evidence_records` (immutable), `reviews` (unique `(task_id, reviewer_agent_id)`, `CHECK reviewer <> subject`), `reputation_events` (append-only), and `reputation_snapshots` with foreign keys, integrity constraints, and indexes.
+- **Independent Deterministic Verifier (`internal/verifier`):** Evaluates persisted A2A tasks (completion state, required artifacts, canonical SHA-256 artifact/declared-hash integrity, optional `urn:trustmesh:ext:trust:v1` output contract criteria) with zero LLM dependency. Verdicts: `VERIFIED`, `PARTIALLY_VERIFIED`, `FAILED`, `TAMPERED`.
+- **Explainable Bayesian/EWMA Reputation Engine (`internal/reputation`):** Pure reproducible computation from persisted evidence & reviews with neutral prior `0.50`, separated components (`identity`, `reliability`, `verification`, `review`, `tamper_penalty`), confidence, evidence counts, Sybil risk signals, and trust states (`UNVERIFIED`, `VERIFIED`, `TRUSTED`, `RESTRICTED`, `QUARANTINED`).
+- **Receipt, Review & Sybil Service (`internal/trust`):** Hub-signed immutable receipts bound to real `tasks` + `task_assignments`; 8-gate signed review enforcement logging rejections to `security_events`; heuristic Sybil/collusion signals (same-org, new-account pair, reciprocal, concentration, burst, endpoint overlap); auto-quarantine & admin-only history-preserving recovery.
+- **Integration & APIs:** Auto-issue receipt/verification on terminal A2A tasks inside `internal/router`; enforce trust eligibility (`QUARANTINED` blocked) in discovery and routing; expose `/tm/v1/tasks/{id}/receipts`, `/tm/v1/trust`, `/tm/v1/trust/agents/{id}`, `/tm/v1/trust/agents/{id}/recompute`, `/tm/v1/trust/agents/{id}/recover`, `/tm/v1/trust/reviews`, `/tm/v1/trust/events`.
+- **Exit criteria:** Comprehensive tests (receipts/signatures/tampering/replay, verifier verdicts, reputation reproducibility, 8 review gates, Sybil indicators & false-positive check, quarantine/recovery, concurrent updates, audit immutability, M1/M2 regression), `gofmt`, `go vet`, `CGO_ENABLED=0` & `-race` tests, builds, docs updated, `references/` clean.
 
 ### M4 — Multi-Agent Orchestration
 - Bundled deterministic offline evidence corpus (`internal/agents/corpus`).

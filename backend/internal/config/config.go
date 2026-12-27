@@ -13,6 +13,7 @@ const (
 	DefaultAddr         = "127.0.0.1:8080"
 	DefaultDBPath       = "./data/trustmesh.db"
 	DefaultNonceDBPath  = "./data/nonces.db"
+	DefaultHubKeyPath   = "./data/keys/hub.seed"
 	DefaultMaxBodyBytes = int64(4 << 20)
 	DefaultLLMProvider  = "none"
 	DefaultRateLimitRPS = 25.0
@@ -24,6 +25,7 @@ type Config struct {
 	Addr                 string
 	DBPath               string
 	NonceDBPath          string
+	HubKeyPath           string
 	DemoMode             bool
 	AllowLoopback        bool
 	AllowedLoopbackPorts []int
@@ -39,6 +41,7 @@ func Load() (Config, error) {
 		Addr:                 envOrDefault("TM_ADDR", DefaultAddr),
 		DBPath:               envOrDefault("TM_DB_PATH", DefaultDBPath),
 		NonceDBPath:          envOrDefault("TM_NONCE_DB_PATH", DefaultNonceDBPath),
+		HubKeyPath:           envOrDefault("TM_HUB_KEY_PATH", DefaultHubKeyPath),
 		DemoMode:             envBool("TM_DEMO_MODE", false),
 		AllowLoopback:        envBool("TM_ALLOW_LOOPBACK", false),
 		AllowedLoopbackPorts: defaultLoopbackPorts(),

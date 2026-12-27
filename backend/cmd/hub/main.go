@@ -15,6 +15,7 @@ import (
 	"trustmesh/internal/config"
 	"trustmesh/internal/nonce"
 	"trustmesh/internal/registry"
+	"trustmesh/internal/router"
 	"trustmesh/internal/security"
 	"trustmesh/internal/store"
 )
@@ -66,8 +67,9 @@ func main() {
 	validator := security.NewEndpointValidator(cfg.AllowLoopback, cfg.AllowedLoopbackPorts)
 	limiter := security.NewRateLimiter(cfg.RateLimitRPS, cfg.RateLimitBurst, 4096)
 	reg := registry.NewService(db, nonceStore, validator)
+	rtr := router.NewService(db, reg, validator)
 
-	handler := api.NewServer(cfg, db, nonceStore, reg, limiter, logger)
+	handler := api.NewServer(cfg, db, nonceStore, reg, rtr, limiter, logger)
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           handler,
@@ -110,7 +112,7 @@ func main() {
 			"trustmesh hub listening",
 			"addr", cfg.Addr,
 			"protocolVersion", config.ProtocolVersion,
-			"milestone", "M1",
+			"milestone", "M2",
 			"demoMode", cfg.DemoMode,
 			"allowLoopback", cfg.AllowLoopback,
 			"dbDriver", dbHealth.Driver,

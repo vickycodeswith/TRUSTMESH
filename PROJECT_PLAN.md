@@ -32,10 +32,22 @@
 - **API (`internal/api`):** `/tm/v1/organizations`, `/tm/v1/agents`, `/tm/v1/agents/{id}`, `/tm/v1/agents/{id}/card`, `/tm/v1/agents/discover`, `/tm/v1/agents/challenges`, `/tm/v1/agents/{id}/heartbeat`, `/tm/v1/agents/{id}/rotate-key`, `/tm/v1/security/events`, `/tm/v1/audit`.
 - **Exit criteria:** Unit/API/DB/crypto/authz/replay/SSRF tests pass (positive & negative cases), `CGO_ENABLED=0 go build` & `go vet` pass, `references/` clean.
 
-### M2 — A2A v1.0.1 Communication
-- `internal/a2a`: Minimal canonical ProtoJSON Go structs (`AgentCard`, `AgentInterface`, `AgentSkill`, `AgentCapabilities`, `AgentCardSignature`, `Task`, `TaskState`, `TaskStatus`, `Message`, `Part`, `Artifact`, `StreamResponse`), strict validators, JSON-RPC 2.0 + HTTP+JSON handlers (`SendMessage`, `SendStreamingMessage`, `GetTask`, `ListTasks`, `CancelTask`, canonical `GET SubscribeToTask`, optional `GetExtendedAgentCard`), canonical error mapping (`-32001..-32009`), SSE framing, extension URI `urn:trustmesh:ext:trust:v1`, signed A2A client.
-- `internal/router`: Verified proxy forwarding to SSRF-validated agent endpoints, `tasks`, `task_assignments`, `task_events` persistence.
-- Canonical JSON fixture tests + `docs/A2A_CONFORMANCE.md`.
+### M2 — A2A v1.0.1 Communication *(In Progress — M1 Checkpoint `9ec39af`)*
+- **Database migration (`003_a2a_communication.sql`):** `tasks`, `task_assignments`, `task_events` with foreign keys, `TASK_STATE_*` CHECK constraints, unique `(task_id, seq)`, and tenant-scoped indexes.
+- **Canonical A2A v1.0.1 package (`internal/a2a`):**
+  - Minimal ProtoJSON structs (`AgentCard`, `AgentInterface`, `AgentProvider`, `AgentCapabilities`, `AgentExtension`, `AgentSkill`, `AgentCardSignature`, `Task`, `TaskState`, `TaskStatus`, `Message`, `Role`, flattened `Part`, `Artifact`, `TaskStatusUpdateEvent`, `TaskArtifactUpdateEvent`, `SendMessageRequest/Response`, `GetTaskRequest`, `ListTasksRequest/Response`, `CancelTaskRequest`, `SubscribeToTaskRequest`, `StreamResponse`).
+  - Strict validation: canonical `AgentCard` fields enforced during M1 registration/rotation; flattened `Part` oneof enforcement; rejects v0.3 `kind` discriminator and unsupported `A2A-Version` (`-32009`).
+  - Canonical error mapping (`-32001..-32009`, HTTP statuses, `google.rpc.ErrorInfo`).
+  - JSON-RPC 2.0 + HTTP+JSON handlers (`SendMessage`, `SendStreamingMessage`, `GetTask`, `ListTasks`, `CancelTask`, canonical **`GET /tasks/{id}:subscribe`**, `GetExtendedAgentCard` returning `-32007` when unconfigured, push-notification RPCs returning `-32003`).
+  - Safe SSE writer/reader (`text/event-stream`, bounded frame buffer).
+  - Reusable A2A v1.0.1 agent HTTP server (`/.well-known/agent-card.json`) and SSRF-safe signed A2A client.
+  - Standard extension URI `urn:trustmesh:ext:trust:v1` for TRUSTMESH metadata.
+- **Verified Hub Router (`internal/router`):**
+  - Routes `/a2a/{agentId}/.well-known/agent-card.json`, `/a2a/{agentId}/message:send`, `/a2a/{agentId}/message:stream`, `/a2a/{agentId}/tasks`, `/a2a/{agentId}/tasks/{id}`, `/a2a/{agentId}/tasks/{id}:cancel`, `GET /a2a/{agentId}/tasks/{id}:subscribe`, `/a2a/{agentId}/jsonrpc`.
+  - Integrates M1 Bearer auth, demo read-only checks, mandatory Ed25519 request signatures + durable `nonces.db`, org isolation, active-agent status check, SSRF-safe client, immutable `audit_events`, and `security_events`.
+  - Read endpoints: `GET /tm/v1/tasks`, `GET /tm/v1/tasks/{id}`, `GET /tm/v1/tasks/{id}/events` (JSON or `?stream=true` SSE).
+- **Tests & Docs:** ProtoJSON conformance fixture tests, real 2-agent integration tests over Hub + HTTP + JSON-RPC + SSE, negative security/authz/replay/version tests, `docs/A2A_CONFORMANCE.md`, updated `IMPLEMENTATION_STATUS.md` and `API_CONTRACTS.md`.
+- **Exit criteria:** All tests pass with `CGO_ENABLED=0` and `CGO_ENABLED=1 -race`, builds pass, `references/` clean, no M3+ code started.
 
 ### M3 — Trust & Reputation Engine
 - `evidence_records`, `execution_receipts` (SHA-256 hash + hub/agent signatures), `reviews`, `reputation_events`, `reputation_snapshots`.

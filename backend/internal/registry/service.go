@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"trustmesh/internal/a2a"
 	"trustmesh/internal/crypto"
 	"trustmesh/internal/nonce"
 	"trustmesh/internal/security"
@@ -134,6 +135,11 @@ func (s *Service) RegisterAgent(ctx context.Context, caller store.AuthIdentity, 
 	kid, err := crypto.KeyIDFromPublicKey(pub)
 	if err != nil {
 		return store.AgentRecord{}, errBadRequest("INVALID_PUBLIC_KEY", "Could not derive key ID")
+	}
+
+	// Validate canonical A2A v1.0.1 AgentCard schema (rejecting v0.3 legacy fields).
+	if _, err := a2a.ValidateAgentCardJSON(req.AgentCard); err != nil {
+		return store.AgentRecord{}, errBadRequest("INVALID_AGENT_CARD", fmt.Sprintf("Canonical A2A v1.0.1 AgentCard validation failed: %v", err))
 	}
 
 	// Verify JCS-canonicalized RFC 7515 JWS AgentCard signature.
@@ -554,6 +560,10 @@ func (s *Service) RotateKey(ctx context.Context, caller store.AuthIdentity, agen
 		s.recordSecurity(ctx, "critical", "impersonation", caller.OrgID, agentID, oldKeyRec.KeyID, "blocked", "INVALID_ROTATION_SIGNATURE",
 			"Blocked key rotation missing valid dual signatures", map[string]any{"error": err.Error()})
 		return store.AgentRecord{}, errUnauthorized("INVALID_ROTATION_SIGNATURE", "Key rotation requires valid signatures from both old and new keys")
+	}
+
+	if _, err := a2a.ValidateAgentCardJSON(req.AgentCard); err != nil {
+		return store.AgentRecord{}, errBadRequest("INVALID_AGENT_CARD", fmt.Sprintf("Rotated AgentCard validation failed: %v", err))
 	}
 
 	cardSHA256, err := crypto.VerifyAgentCard(req.AgentCard, req.CardSignature, newPub, newKID)

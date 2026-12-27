@@ -12,11 +12,13 @@ import (
 	"testing"
 	"time"
 
+	"trustmesh/internal/a2a"
 	"trustmesh/internal/auth"
 	"trustmesh/internal/config"
 	"trustmesh/internal/crypto"
 	"trustmesh/internal/nonce"
 	"trustmesh/internal/registry"
+	"trustmesh/internal/router"
 	"trustmesh/internal/security"
 	"trustmesh/internal/store"
 )
@@ -50,8 +52,9 @@ func newTestEnv(t *testing.T, demoMode bool) *testEnv {
 	}
 	validator := security.NewEndpointValidator(true, cfg.AllowedLoopbackPorts)
 	reg := registry.NewService(db, ns, validator)
+	rtr := router.NewService(db, reg, validator)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	srv := NewServer(cfg, db, ns, reg, security.NewRateLimiter(100, 200, 1024), logger)
+	srv := NewServer(cfg, db, ns, reg, rtr, security.NewRateLimiter(100, 200, 1024), logger)
 	return &testEnv{srv: srv, db: db, nonces: ns}
 }
 
@@ -75,6 +78,26 @@ func (e *testEnv) doJSON(method, path, token string, body any, headers map[strin
 	return rec
 }
 
+func canonicalTestCardJSON(name, endpointURL, capID string) json.RawMessage {
+	streaming := true
+	card := a2a.AgentCard{
+		Name:        name,
+		Description: "Test agent " + name,
+		Version:     "1.0.0",
+		SupportedInterfaces: []a2a.AgentInterface{
+			{URL: endpointURL, ProtocolBinding: a2a.BindingHTTPJSON, ProtocolVersion: a2a.ProtocolVersion},
+		},
+		Capabilities:       a2a.AgentCapabilities{Streaming: &streaming},
+		DefaultInputModes:  []string{"text/plain", "application/json"},
+		DefaultOutputModes: []string{"text/plain", "application/json"},
+		Skills: []a2a.AgentSkill{
+			{ID: capID, Name: capID, Description: "Test capability", Tags: []string{"evidence", "research"}},
+		},
+	}
+	raw, _ := json.Marshal(card)
+	return raw
+}
+
 func (e *testEnv) registerSignedAgent(t *testing.T, orgID, apiKey, name, visibility, endpointURL string, capID string) (store.AgentRecord, crypto.KeyPair) {
 	t.Helper()
 	kp, err := crypto.GenerateKeyPair()
@@ -93,7 +116,7 @@ func (e *testEnv) registerSignedAgent(t *testing.T, orgID, apiKey, name, visibil
 	var ch registry.IssueChallengeResponse
 	_ = json.Unmarshal(chRec.Body.Bytes(), &ch)
 
-	card := json.RawMessage(`{"name":"` + name + `","description":"Test agent","version":"1.0.0"}`)
+	card := canonicalTestCardJSON(name, endpointURL, capID)
 	cardSig, cardSHA, err := crypto.SignAgentCard(card, kp)
 	if err != nil {
 		t.Fatalf("SignAgentCard: %v", err)
@@ -141,7 +164,7 @@ func TestHealthEndpoint(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode health: %v", err)
 	}
-	if body.Status != "ok" || !body.DB.OK || !body.DB.ForeignKeys || !body.NonceDBOK || body.Milestone != "M1" {
+	if body.Status != "ok" || !body.DB.OK || !body.DB.ForeignKeys || !body.NonceDBOK || body.Milestone != "M2" {
 		t.Fatalf("unexpected health body: %+v", body)
 	}
 }
@@ -229,7 +252,7 @@ func TestM1IdentityAuthIsolationRotationAndReplay(t *testing.T) {
 	chBadRec := env.doJSON(http.MethodPost, "/tm/v1/agents/challenges", keyA, registry.IssueChallengeRequest{AgentName: "ssrf-bot", PublicKey: badPub}, nil)
 	var chBad registry.IssueChallengeResponse
 	_ = json.Unmarshal(chBadRec.Body.Bytes(), &chBad)
-	badCard := json.RawMessage(`{"name":"ssrf-bot","version":"1.0.0"}`)
+	badCard := canonicalTestCardJSON("ssrf-bot", "http://169.254.169.254/latest/meta-data/", "bad")
 	badCardSig, badSHA, _ := crypto.SignAgentCard(badCard, badKP)
 	badPoP, _ := crypto.SignPoPChallenge(badKP, orgA.ID, "ssrf-bot", badSHA, chBad.Nonce)
 	ssrfReg := env.doJSON(http.MethodPost, "/tm/v1/agents", keyA, registry.RegisterAgentRequest{
@@ -284,7 +307,7 @@ func TestM1IdentityAuthIsolationRotationAndReplay(t *testing.T) {
 	newKP, _ := crypto.GenerateKeyPair()
 	newPubB64, _ := crypto.EncodePublicKey(newKP.PublicKey)
 	rotTS := time.Now().UTC().Format(time.RFC3339)
-	rotCard := json.RawMessage(`{"name":"researcher","description":"Rotated","version":"1.0.1"}`)
+	rotCard := canonicalTestCardJSON("researcher", "http://127.0.0.1:8101", "evidence-research")
 	rotCardSig, _, _ := crypto.SignAgentCard(rotCard, newKP)
 	oldRotSig, _ := crypto.SignKeyRotation(kpA, pubAgent.ID, orgA.ID, kpA.KeyID, newKP.KeyID, newPubB64, rotTS, "rot-nonce-1")
 	newRotSig, _ := crypto.SignKeyRotation(newKP, pubAgent.ID, orgA.ID, kpA.KeyID, newKP.KeyID, newPubB64, rotTS, "rot-nonce-1")

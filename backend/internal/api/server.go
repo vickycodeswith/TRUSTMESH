@@ -18,6 +18,7 @@ import (
 	"trustmesh/internal/crypto"
 	"trustmesh/internal/nonce"
 	"trustmesh/internal/registry"
+	"trustmesh/internal/router"
 	"trustmesh/internal/security"
 	"trustmesh/internal/store"
 )
@@ -32,6 +33,7 @@ type Server struct {
 	nonces   *nonce.Store
 	auth     *auth.Authenticator
 	registry *registry.Service
+	router   *router.Service
 	limiter  *security.RateLimiter
 	logger   *slog.Logger
 	handler  http.Handler
@@ -53,6 +55,7 @@ func NewServer(
 	db *store.DB,
 	nonces *nonce.Store,
 	reg *registry.Service,
+	rtr *router.Service,
 	limiter *security.RateLimiter,
 	logger *slog.Logger,
 ) *Server {
@@ -62,11 +65,13 @@ func NewServer(
 		nonces:   nonces,
 		auth:     auth.NewAuthenticator(db, cfg.DemoMode),
 		registry: reg,
+		router:   rtr,
 		limiter:  limiter,
 		logger:   logger,
 	}
 	mux := http.NewServeMux()
 	s.registerRoutes(mux)
+	s.registerA2ARoutes(mux)
 
 	var h http.Handler = mux
 	h = s.rateLimitMiddleware(h)
@@ -186,7 +191,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		Status:          statusText,
 		Service:         "trustmesh-hub",
 		ProtocolVersion: config.ProtocolVersion,
-		Milestone:       "M1",
+		Milestone:       "M2",
 		DemoMode:        s.cfg.DemoMode,
 		Timestamp:       time.Now().UTC().Format(time.RFC3339),
 		DB:              dbStatus,

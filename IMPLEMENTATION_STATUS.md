@@ -1,7 +1,7 @@
 # TRUSTMESH — Implementation Status
 
 **Last updated:** 2026-12-28
-**Current Phase:** M0 committed (`dc09279`); **M1 implemented & verified — awaiting user approval for M2**
+**Current Phase:** M1 committed (`9ec39af`); **M2 implemented & verified — awaiting user review & commit approval**
 
 ---
 
@@ -10,8 +10,8 @@
 | Milestone | Title | Status | Notes |
 |---|---|---|---|
 | **M0** | Foundation | **DONE (Committed `dc09279`)** | Go `1.27.5` (`arm64`), `go.work`, `modernc.org/sqlite` (WAL, `0600`), `GET /tm/v1/health`, Next.js `15.5.31` shell + same-origin proxy, Apache 2.0 `LICENSE`, `THIRD_PARTY_NOTICES.md`, `Makefile`, `README.md`. |
-| **M1** | Identity & Registry Core | **DONE (Verified, Awaiting Approval)** | Ed25519 keys, RFC 8785 JCS (official vectors tested), RFC 7515 JWS (`EdDSA`) AgentCards, PoP registration, dual-signed key rotation, durable `nonces.db` (aliasing/symlink/hardlink/concurrency/expiry tested), SSRF guard (IPv4/IPv6 + DNS rebinding + redirect tests), hashed API keys, RBAC, read-only demo cookie, tenant isolation, immutable `audit_events` triggers, M1 API + tests. |
-| **M2** | A2A v1.0.1 Communication | Not started | Canonical `lf.a2a.v1`, `GET SubscribeToTask`, `urn:trustmesh:ext:trust:v1`. |
+| **M1** | Identity & Registry Core | **DONE (Committed `9ec39af`)** | Ed25519 keys, RFC 8785 JCS, RFC 7515 JWS (`EdDSA`) AgentCards, PoP registration, dual-signed key rotation, durable `nonces.db`, SSRF guard, hashed API keys, RBAC, read-only demo cookie, tenant isolation, immutable `audit_events` triggers, config/key/block/delete tests. |
+| **M2** | A2A v1.0.1 Communication | **DONE (Verified, Uncommitted — Awaiting Approval)** | Canonical `lf.a2a.v1` types/validation/errors (`-32001..-32009`), migration `003_a2a_communication.sql` (`tasks`, `task_assignments`, `task_events`), `AgentServer` (`/.well-known/agent-card.json`, HTTP+JSON, JSON-RPC 2.0, SSE, canonical `GET :subscribe`), SSRF-safe signed client, verified Hub router, `/tm/v1/tasks*`, real 2-agent + private-agent integration tests, `docs/A2A_CONFORMANCE.md`. |
 | **M3** | Trust & Reputation Engine | Not started | Receipts, evidence records, Bayesian/EWMA reputation, review gates, quarantine. |
 | **M4** | Multi-Agent Orchestration | Not started | Coordinator, Researcher, Verifier + deterministic offline corpus. |
 | **M5** | Security & Attack Simulator | Not started | Impersonation, Fake Reviews/Sybil, Bad Work + rogue/backup worker. |
@@ -57,7 +57,9 @@
 - [x] Agent registry, capabilities, discovery, visibility/org isolation, SSRF guard (M1)
 - [x] Durable nonce replay protection DB with aliasing checks (M1)
 - [x] Dual-signed key rotation & immutable append-only `audit_events` (M1)
-- [ ] Canonical A2A v1.0.1 protocol endpoints & SSE (M2)
+- [x] Canonical A2A v1.0.1 AgentCard validation & `/.well-known/agent-card.json` serving (M2)
+- [x] A2A `SendMessage`, `SendStreamingMessage`, `GetTask`, `ListTasks`, `CancelTask`, canonical `GET :subscribe`, JSON-RPC 2.0, SSE, `urn:trustmesh:ext:trust:v1` (M2)
+- [x] Persisted `tasks`, `task_assignments`, `task_events` + real 2-agent integration tests (M2)
 - [ ] Execution receipts, evidence verification, reputation engine, reviews, quarantine (M3)
 - [ ] Coordinator, Researcher, Verifier + offline corpus + rerouting (M4)
 - [ ] Three attack simulations + isolated rogue/backup worker (M5)

@@ -1,7 +1,7 @@
 # TRUSTMESH — API Contracts (`/tm/v1/*` & Canonical A2A v1.0.1)
 
 **Last updated:** 2026-12-28
-**Status:** Draft contract governing M1–M6. Currently **only `GET /tm/v1/health` is implemented (M0)**. All other endpoints are planned for their noted milestone.
+**Status:** `GET /tm/v1/health` (M0), Identity/Registry/Security/Audit endpoints (M1), and Canonical A2A v1.0.1 + `/tm/v1/tasks*` endpoints (M2) are **implemented and tested**. M3–M5 endpoints (`receipts`, `trust`, `demo`, `pause`/`stop`) remain planned.
 
 ---
 
@@ -65,16 +65,16 @@
 | `POST /tm/v1/agents/{id}/block` | `admin` Bearer (or owner) | Block/quarantine or unblock agent | Confirmation required in UI; audit logged |
 | `DELETE /tm/v1/agents/{id}` | Owner Org / `admin` Bearer | Deregister & revoke active keys | `403` cross-org |
 
-### Tasks, Events & Receipts *(M2–M4)*
-| Method & Path | Auth | Purpose |
-|---|---|---|
-| `GET /tm/v1/tasks` | Scoped Org / Demo Cookie | List tasks visible to caller org (or public demo tasks) |
-| `POST /tm/v1/tasks` | Org Bearer / Agent Sig | Submit orchestrated task to `coordinator` (with optional output contract) |
-| `GET /tm/v1/tasks/{id}` | Scoped Org / Demo Cookie | Task detail, assignments, state, latest artifact, verification verdict |
-| `GET /tm/v1/tasks/{id}/events` | Scoped Org / Demo Cookie | Task event timeline (`?stream=true` for filtered SSE) |
-| `GET /tm/v1/tasks/{id}/receipts` | Scoped Org / Demo Cookie | Cryptographic `execution_receipts` + `evidence_records` |
-| `POST /tm/v1/tasks/{id}/pause` | Owner Org / `admin` | Human pause control (M4) |
-| `POST /tm/v1/tasks/{id}/stop` | Owner Org / `admin` | Human stop/cancel control (M4) |
+### Tasks & Events *(M2 Implemented; Receipts & Human Controls M3–M4)*
+| Method & Path | Auth | Status | Purpose |
+|---|---|---|---|
+| `GET /tm/v1/tasks` | Scoped Org / Demo Cookie | **Implemented (M2)** | List tasks visible to caller org (`?contextId=&status=&limit=`) |
+| `GET /tm/v1/tasks/{id}` | Scoped Org / Demo Cookie | **Implemented (M2)** | Task detail + `task_assignments` |
+| `GET /tm/v1/tasks/{id}/events` | Scoped Org / Demo Cookie | **Implemented (M2)** | Ordered task event timeline (`?stream=true` for filtered SSE) |
+| `POST /tm/v1/tasks` | Org Bearer / Agent Sig | Planned (M4) | Submit orchestrated task to `coordinator` |
+| `GET /tm/v1/tasks/{id}/receipts` | Scoped Org / Demo Cookie | Planned (M3) | Cryptographic `execution_receipts` + `evidence_records` |
+| `POST /tm/v1/tasks/{id}/pause` | Owner Org / `admin` | Planned (M4) | Human pause control |
+| `POST /tm/v1/tasks/{id}/stop` | Owner Org / `admin` | Planned (M4) | Human stop/cancel control |
 
 ### Trust, Reviews & Reputation *(M3)*
 | Method & Path | Auth | Purpose |

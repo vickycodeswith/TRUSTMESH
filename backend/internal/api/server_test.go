@@ -164,7 +164,7 @@ func TestHealthEndpoint(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode health: %v", err)
 	}
-	if body.Status != "ok" || !body.DB.OK || !body.DB.ForeignKeys || !body.NonceDBOK || body.Milestone != "M5" {
+	if body.Status != "ok" || !body.DB.OK || !body.DB.ForeignKeys || !body.NonceDBOK || body.Milestone != "M6" {
 		t.Fatalf("unexpected health body: %+v", body)
 	}
 }

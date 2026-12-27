@@ -215,7 +215,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		Status:          statusText,
 		Service:         "trustmesh-hub",
 		ProtocolVersion: config.ProtocolVersion,
-		Milestone:       "M5",
+		Milestone:       "M6",
 		DemoMode:        s.cfg.DemoMode,
 		Timestamp:       time.Now().UTC().Format(time.RFC3339),
 		DB:              dbStatus,

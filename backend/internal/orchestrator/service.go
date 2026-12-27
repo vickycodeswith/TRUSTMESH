@@ -50,6 +50,7 @@ type CreateWorkflowRequest struct {
 	MinTrust         float64 `json:"minTrust"`
 	MaxRetries       int     `json:"maxRetries"`
 	RequesterAgentID string  `json:"requesterAgentId"`
+	RestrictToOrg    bool    `json:"restrictToOrg,omitempty"`
 }
 
 type WorkflowDetail struct {
@@ -74,6 +75,7 @@ type Service struct {
 	wg            sync.WaitGroup
 	running       map[string]context.CancelFunc
 	pauseState    map[string]bool
+	orgRestricted map[string]bool
 	requesterKeys map[string]crypto.KeyPair
 }
 
@@ -90,6 +92,7 @@ func NewService(baseCtx context.Context, db *store.DB, reg *registry.Service, rt
 		baseCtx:        baseCtx,
 		running:        make(map[string]context.CancelFunc),
 		pauseState:     make(map[string]bool),
+		orgRestricted:  make(map[string]bool),
 		requesterKeys:  make(map[string]crypto.KeyPair),
 	}
 }
@@ -301,6 +304,11 @@ func (s *Service) CreateAndStart(ctx context.Context, caller store.AuthIdentity,
 	if err := s.db.CreateWorkflowTx(ctx, wf, subtasks, ev); err != nil {
 		return WorkflowDetail{}, err
 	}
+	if req.RestrictToOrg {
+		s.mu.Lock()
+		s.orgRestricted[wfID] = true
+		s.mu.Unlock()
+	}
 
 	_ = s.db.RecordAuditEvent(ctx, store.AuditEvent{
 		ActorType:   "organization",
@@ -335,6 +343,7 @@ func (s *Service) launch(wfID string, caller store.AuthIdentity) {
 			s.mu.Lock()
 			delete(s.running, wfID)
 			delete(s.pauseState, wfID)
+			delete(s.orgRestricted, wfID)
 			s.mu.Unlock()
 			cancel()
 		}()
@@ -513,7 +522,10 @@ func (s *Service) executeSubtaskAttempt(
 		excludedSet[id] = true
 	}
 
-	target, reason, err := s.selectEligibleAgent(ctx, caller, wf.MinTrust, st.RequiredCapability, excludedSet)
+	s.mu.Lock()
+	restrictToOrg := s.orgRestricted[wf.ID]
+	s.mu.Unlock()
+	target, reason, err := s.selectEligibleAgent(ctx, caller, wf.MinTrust, st.RequiredCapability, excludedSet, restrictToOrg)
 	if err != nil {
 		st.AttemptCount++
 		return false, err.Error()
@@ -635,7 +647,7 @@ func (s *Service) executeSubtaskAttempt(
 	return true, ""
 }
 
-func (s *Service) selectEligibleAgent(ctx context.Context, caller store.AuthIdentity, minTrust float64, capability string, excluded map[string]bool) (store.AgentRecord, string, error) {
+func (s *Service) selectEligibleAgent(ctx context.Context, caller store.AuthIdentity, minTrust float64, capability string, excluded map[string]bool, restrictToOrg bool) (store.AgentRecord, string, error) {
 	candidates, err := s.reg.DiscoverAgents(ctx, caller, registry.DiscoverQuery{
 		Capability: capability,
 		Status:     "active",
@@ -652,6 +664,9 @@ func (s *Service) selectEligibleAgent(ctx context.Context, caller store.AuthIden
 	}
 	var eligible []ranked
 	for _, ag := range candidates {
+		if restrictToOrg && ag.OrgID != caller.OrgID {
+			continue
+		}
 		if excluded[ag.ID] {
 			continue
 		}

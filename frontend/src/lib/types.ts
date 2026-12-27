@@ -202,3 +202,251 @@ export interface ResetResult {
   preservedImmutableRecords: boolean;
   message: string;
 }
+
+export interface Organization {
+  id: string;
+  name: string;
+  role: "admin" | "member" | "demo";
+  createdAt: string;
+}
+
+export interface APIKeyRecord {
+  id: string;
+  orgId: string;
+  label: string;
+  role: "admin" | "member" | "demo";
+  createdAt: string;
+  revokedAt?: string;
+}
+
+export interface CapabilityRecord {
+  id: string;
+  name: string;
+  description: string;
+  tags: string[];
+}
+
+export interface EndpointRecord {
+  id: string;
+  url: string;
+  protocolBinding: string;
+  protocolVersion: string;
+  isPrimary: boolean;
+  verified: boolean;
+}
+
+export interface AgentRecord {
+  id: string;
+  orgId: string;
+  name: string;
+  description: string;
+  ownerName: string;
+  category: string;
+  tenant: string;
+  visibility: "public" | "private";
+  status: string;
+  availability: string;
+  jwsVerified: boolean;
+  cardSha256: string;
+  protocolVersion: string;
+  ttlSeconds: number;
+  activeKeyId: string;
+  publicKey: string;
+  lastSeenAt: string;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+  capabilities: CapabilityRecord[];
+  endpoints: EndpointRecord[];
+}
+
+export interface AgentCardRecord {
+  agentId: string;
+  cardJson: string;
+  cardSha256: string;
+  jwsProtected: string;
+  jwsSignature: string;
+  jwsHeader: string;
+  jwsKeyId: string;
+  jwsVerified: boolean;
+  updatedAt: string;
+}
+
+export interface DiscoverResponse {
+  agents: AgentRecord[];
+  trust?: Record<string, ReputationSnapshotRecord>;
+}
+
+export interface ExecutionReceiptRecord {
+  id: string;
+  taskId: string;
+  requesterAgentId: string;
+  requesterOrgId: string;
+  executorAgentId: string;
+  executorOrgId: string;
+  verifierAgentId?: string;
+  reviewerAgentId?: string;
+  callerAssignmentId: string;
+  executorAssignmentId: string;
+  inputSha256: string;
+  outputSha256: string;
+  completionStatus: string;
+  completedAt: string;
+  evidenceSha256: string;
+  verdict: string;
+  receiptHash: string;
+  hubKeyId: string;
+  hubSig: string;
+  agentSig?: string;
+  createdAt: string;
+}
+
+export interface EvidenceRecord {
+  id: string;
+  taskId: string;
+  receiptId: string;
+  subjectAgentId: string;
+  verifierType: string;
+  verifierAgentId?: string;
+  verdict: string;
+  score: number;
+  checksJson: string;
+  evidenceSha256: string;
+  verifierSig?: string;
+  createdAt: string;
+}
+
+export interface ReceiptBundle {
+  receipt: ExecutionReceiptRecord;
+  evidence: EvidenceRecord[];
+}
+
+export interface ReviewRecord {
+  id: string;
+  taskId: string;
+  receiptId: string;
+  receiptHash: string;
+  reviewerAgentId: string;
+  reviewerOrgId: string;
+  subjectAgentId: string;
+  subjectOrgId: string;
+  rating: number;
+  outcomeTag: string;
+  comment: string;
+  baseWeight: number;
+  effectiveWeight: number;
+  sybilRiskScore: number;
+  sybilFlagsJson: string;
+  reviewerKeyId: string;
+  reviewerSig: string;
+  createdAt: string;
+}
+
+export interface ReputationEventRecord {
+  id: number;
+  agentId: string;
+  taskId?: string;
+  receiptId?: string;
+  sourceType: string;
+  delta: number;
+  scoreAfter: number;
+  trustStateAfter: string;
+  reason: string;
+  detailsJson: string;
+  createdAt: string;
+}
+
+export interface TrustModelInfo {
+  version: string;
+  neutralPrior: number;
+  weightIdentity: number;
+  weightReliability: number;
+  weightVerification: number;
+  weightReview: number;
+  reliabilityAlpha: number;
+  verificationAlpha: number;
+  reviewPriorWeight: number;
+  tamperPenaltyUnit: number;
+  disclaimer: string;
+}
+
+export interface HubIdentity {
+  keyId: string;
+  publicKey: string;
+  algorithm?: string;
+}
+
+export interface TrustOverviewResponse {
+  model: TrustModelInfo;
+  hubKey: HubIdentity;
+  stateCounts: Record<string, number>;
+  snapshots: ReputationSnapshotRecord[];
+  quarantined: ReputationSnapshotRecord[];
+}
+
+export interface TrustExplanation {
+  modelVersion: string;
+  formula: string;
+  distinctReviewOrgs: number;
+  consecutiveClean: number;
+  reasons: string[];
+  disclaimer: string;
+}
+
+export interface AgentTrustDetail {
+  snapshot: ReputationSnapshotRecord;
+  recomputedMatch: boolean;
+  recentEvents: ReputationEventRecord[];
+  explanation: TrustExplanation;
+}
+
+export interface TaskRecord {
+  id: string;
+  contextId: string;
+  tenant?: string;
+  callerAgentId: string;
+  callerOrgId: string;
+  targetAgentId: string;
+  targetOrgId: string;
+  state: string;
+  statusMessageJson?: string;
+  statusTimestamp: string;
+  artifactsJson: string;
+  historyJson: string;
+  metadataJson: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TaskAssignmentRecord {
+  id: string;
+  taskId: string;
+  agentId: string;
+  role: string;
+  status: string;
+  assignedAt: string;
+  updatedAt: string;
+}
+
+export interface TaskEventRecord {
+  id: number;
+  taskId: string;
+  seq: number;
+  eventType: string;
+  payloadJson: string;
+  createdAt: string;
+}
+
+export interface CorpusDocument {
+  id: string;
+  title: string;
+  tags: string[];
+  summary?: string;
+}
+
+export interface CorpusSummary {
+  id: string;
+  title: string;
+  description?: string;
+  documents?: CorpusDocument[];
+}

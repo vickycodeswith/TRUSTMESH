@@ -133,7 +133,7 @@ func main() {
 			"trustmesh hub listening",
 			"addr", cfg.Addr,
 			"protocolVersion", config.ProtocolVersion,
-			"milestone", "M5",
+			"milestone", "M6",
 			"demoMode", cfg.DemoMode,
 			"allowLoopback", cfg.AllowLoopback,
 			"dbDriver", dbHealth.Driver,

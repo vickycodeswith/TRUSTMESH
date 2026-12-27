@@ -613,6 +613,7 @@ func (s *Simulator) runBadWork(ctx context.Context, seq int, run *AttackRun) err
 		MinTrust:         0.45,
 		MaxRetries:       2,
 		RequesterAgentID: coord.ID,
+		RestrictToOrg:    true,
 	})
 	if err != nil {
 		return err

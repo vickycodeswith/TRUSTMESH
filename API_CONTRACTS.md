@@ -1,7 +1,7 @@
 # TRUSTMESH — API Contracts (`/tm/v1/*` & Canonical A2A v1.0.1)
 
 **Last updated:** 2026-12-28
-**Status:** M0–M5 endpoints (`health`, `organizations`, `api-keys`, `agents`, `a2a/*`, `tasks*`, `receipts`, `trust/*`, `hub/identity`, `corpora`, `workflows*`, `security/events`, `audit`, and `demo/*` when `TM_DEMO_MODE=true`) are **implemented and tested**.
+**Status:** M0–M6 complete (`health` reports `milestone: "M6"`; `organizations`, `api-keys`, `agents`, `a2a/*`, `tasks*`, `receipts`, `trust/*`, `hub/identity`, `corpora`, `workflows*`, `security/events`, `audit`, and `demo/*` when `TM_DEMO_MODE=true` are **implemented, tested, and wired into the unified Next.js console**).
 
 ---
 

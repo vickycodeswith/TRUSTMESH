@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useAuth } from "@/components/auth-context";
+import { DisconnectedState, NoticeBox } from "@/components/ui-badges";
 import type {
   AttackKind,
   AttackRun,
@@ -90,9 +92,7 @@ function fmtDelta(before?: number, after?: number): string {
 }
 
 export function SecuritySimulator() {
-  // Held strictly in React memory — never persisted to localStorage or URL params.
-  const [apiKey, setApiKey] = useState("");
-  const [activeKey, setActiveKey] = useState("");
+  const { connected, org, apiFetch } = useAuth();
 
   const [status, setStatus] = useState<SimulatorStatus | null>(null);
   const [selectedRun, setSelectedRun] = useState<AttackRun | null>(null);
@@ -102,29 +102,12 @@ export function SecuritySimulator() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const authHeaders = useCallback((): HeadersInit => {
-    return activeKey
-      ? {
-          Authorization: `Bearer ${activeKey}`,
-          "Content-Type": "application/json",
-        }
-      : { "Content-Type": "application/json" };
-  }, [activeKey]);
-
   const loadStatus = useCallback(async () => {
-    if (!activeKey) return;
+    if (!connected) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/tm/v1/demo/status", {
-        cache: "no-store",
-        headers: authHeaders(),
-      });
-      const body = await res.json().catch(() => null);
-      if (!res.ok) {
-        throw new Error(body?.error?.message || `HTTP ${res.status}`);
-      }
-      const data = body as SimulatorStatus;
+      const data = await apiFetch<SimulatorStatus>("/tm/v1/demo/status");
       setStatus(data);
       if (data.latestRuns.length > 0 && !selectedRun) {
         setSelectedRun(data.latestRuns[0]);
@@ -136,28 +119,23 @@ export function SecuritySimulator() {
     } finally {
       setLoading(false);
     }
-  }, [activeKey, authHeaders, selectedRun]);
+  }, [connected, apiFetch, selectedRun]);
 
   useEffect(() => {
-    if (!activeKey) return;
+    if (!connected) return;
     void loadStatus();
-  }, [activeKey, loadStatus]);
+  }, [connected, loadStatus]);
 
   async function runAttack(kind: AttackKind) {
-    if (!activeKey || runningKind || resetting) return;
+    if (!connected || runningKind || resetting) return;
     setRunningKind(kind);
     setResetResult(null);
     setError(null);
     try {
-      const res = await fetch(`/tm/v1/demo/attacks/${encodeURIComponent(kind)}`, {
-        method: "POST",
-        headers: authHeaders(),
-      });
-      const body = await res.json().catch(() => null);
-      if (!res.ok) {
-        throw new Error(body?.error?.message || `HTTP ${res.status}`);
-      }
-      const run = body as AttackRun;
+      const run = await apiFetch<AttackRun>(
+        `/tm/v1/demo/attacks/${encodeURIComponent(kind)}`,
+        { method: "POST" }
+      );
       setSelectedRun(run);
       await loadStatus();
     } catch (e: unknown) {
@@ -168,19 +146,14 @@ export function SecuritySimulator() {
   }
 
   async function handleReset() {
-    if (!activeKey || runningKind || resetting) return;
+    if (!connected || runningKind || resetting) return;
     setResetting(true);
     setError(null);
     try {
-      const res = await fetch("/tm/v1/demo/reset", {
+      const res = await apiFetch<ResetResult>("/tm/v1/demo/reset", {
         method: "POST",
-        headers: authHeaders(),
       });
-      const body = await res.json().catch(() => null);
-      if (!res.ok) {
-        throw new Error(body?.error?.message || `HTTP ${res.status}`);
-      }
-      setResetResult(body as ResetResult);
+      setResetResult(res);
       setSelectedRun(null);
       await loadStatus();
     } catch (e: unknown) {
@@ -193,72 +166,58 @@ export function SecuritySimulator() {
   const latestByKind = (kind: AttackKind): AttackRun | undefined =>
     status?.latestRuns.find((r) => r.kind === kind);
 
+  if (!connected) {
+    return <DisconnectedState section="the Security & Attack Simulator" />;
+  }
+
   return (
     <div className="space-y-6">
-      <section className="rounded-lg border border-slate-800 bg-slate-900/50 p-4">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            setSelectedRun(null);
-            setResetResult(null);
-            setActiveKey(apiKey.trim());
-          }}
-          className="flex flex-col gap-3 sm:flex-row sm:items-end"
-        >
-          <div className="flex-1">
-            <label className="block text-xs font-medium text-slate-400">
-              Admin or Read-Only Demo Bearer API Key (stored in memory only)
-            </label>
-            <input
-              type="password"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder="tm_..."
-              className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-rose-500 focus:outline-none"
-            />
-          </div>
-          <button
-            type="submit"
-            className="rounded bg-slate-800 px-4 py-2 text-xs font-medium text-white hover:bg-slate-700"
-          >
-            Connect
-          </button>
-          {activeKey && (
-            <button
-              type="button"
-              disabled={Boolean(runningKind) || resetting}
-              onClick={() => void handleReset()}
-              className="rounded border border-amber-500/40 bg-amber-950/30 px-4 py-2 text-xs font-medium text-amber-200 hover:bg-amber-900/40 disabled:opacity-50"
-            >
-              {resetting ? "Resetting..." : "Reset Simulator State"}
-            </button>
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-900/50 p-4">
+        <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-400">
+          <span>
+            Role: <strong className="font-mono text-slate-200">{org?.role}</strong>
+          </span>
+          {status && (
+            <>
+              <span>
+                Simulator:{" "}
+                <strong
+                  className={
+                    status.enabled ? "text-emerald-300" : "text-rose-300"
+                  }
+                >
+                  {status.enabled ? "Enabled (TM_DEMO_MODE=true)" : "Disabled"}
+                </strong>
+              </span>
+              <span>
+                Recorded runs:{" "}
+                <strong className="font-mono text-slate-200">
+                  {status.runCount}
+                </strong>
+              </span>
+              <span>
+                Owned test agents:{" "}
+                <strong className="font-mono text-slate-200">
+                  {status.ownedAgentCount}
+                </strong>
+              </span>
+            </>
           )}
-        </form>
-        {status && (
-          <div className="mt-3 flex flex-wrap items-center gap-4 text-[11px] text-slate-400">
-            <span>
-              Simulator:{" "}
-              <strong className={status.enabled ? "text-emerald-300" : "text-rose-300"}>
-                {status.enabled ? "Enabled (TM_DEMO_MODE=true)" : "Disabled"}
-              </strong>
-            </span>
-            <span>
-              Recorded runs: <strong className="font-mono text-slate-200">{status.runCount}</strong>
-            </span>
-            <span>
-              Owned test agents:{" "}
-              <strong className="font-mono text-slate-200">{status.ownedAgentCount}</strong>
-            </span>
-            {loading && <span className="text-slate-500">Syncing...</span>}
-          </div>
+          {loading && <span className="text-slate-500">Syncing…</span>}
+        </div>
+        {org?.role === "admin" && (
+          <button
+            type="button"
+            disabled={Boolean(runningKind) || resetting}
+            onClick={() => void handleReset()}
+            className="rounded border border-amber-500/40 bg-amber-950/30 px-4 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-900/40 disabled:opacity-50"
+          >
+            {resetting ? "Resetting..." : "Reset Simulator State"}
+          </button>
         )}
       </section>
 
-      {error && (
-        <div className="rounded border border-rose-500/40 bg-rose-950/30 px-4 py-3 text-xs text-rose-200">
-          {error}
-        </div>
-      )}
+      {error && <NoticeBox tone="error" message={error} />}
 
       {resetResult && (
         <div className="rounded border border-emerald-500/40 bg-emerald-950/25 px-4 py-3 text-xs text-emerald-200">
@@ -271,13 +230,7 @@ export function SecuritySimulator() {
         </div>
       )}
 
-      {!activeKey ? (
-        <div className="rounded-lg border border-dashed border-slate-800 p-8 text-center text-sm text-slate-400">
-          Enter an authenticated organization admin API key (or read-only demo
-          key to view past runs) to launch real attack simulations.
-        </div>
-      ) : (
-        <>
+      <>
           <section className="grid grid-cols-1 gap-4 md:grid-cols-3">
             {ATTACK_CATALOG.map((atk) => {
               const latest = latestByKind(atk.kind);
@@ -676,8 +629,7 @@ export function SecuritySimulator() {
               )}
             </section>
           </div>
-        </>
-      )}
+      </>
     </div>
   );
 }

@@ -79,10 +79,19 @@
 - **Frontend (`/security`):** Polished Security & Attack Simulator dashboard showing all 6 required sections per attack (initial state, attempt, mechanism triggered, actual outcome, reputation impact, audit evidence) with Run / Repeat / Reset controls using real backend state only.
 - **Exit criteria:** Integration tests for all 3 attacks, reset safety, cross-org access, and concurrent runs; `gofmt`, `go vet`, `CGO_ENABLED=0` & `-race` tests, builds, docs updated, `references/` clean.
 
-### M6 — Professional Frontend
-- Enterprise developer platform UI using real backend data & SSE via same-origin rewrites (no mock metrics, no dead buttons, zero `dangerouslySetInnerHTML`, strict CSP).
-- Navigation covering all 12 views: Overview, Agent Marketplace, Agent Registry, Trust Network, A2A Explorer, Workflow Builder, Live Agent Monitor, Attack Simulator, Task History, Security Events, Audit Logs, Settings.
-- Human pause/stop/block controls with confirmation dialogs; clear demo-seed labeling.
+### M6 — Demo Experience & Final Hackathon Readiness *(In Progress — M5 Checkpoint `bf7de18`)*
+- **Shared in-memory session (`AuthProvider`):** Single connection bar holding the Bearer API key strictly in React memory (never persisted to `localStorage`/`sessionStorage`/URLs) across all unified dashboard views; optional read-only demo cookie inspection supported seamlessly.
+- **Unified SaaS dashboard (8 core views, 100% live backend data, zero fake metrics):**
+  1. **Overview (`/`):** Live Hub/DB/nonce health, real KPI cards (registered agents, verified identities, active/completed workflows, trust state breakdown, security events), quick links, and recent audit activity.
+  2. **Agent Marketplace (`/agents`):** Search, capability/category/trust-state/availability filtering via `GET /tm/v1/agents/discover` + `GET /tm/v1/agents`, trust score badges, JWS identity indicator, org-visibility enforcement.
+  3. **Agent Details (`/agents/[id]`):** Signed canonical A2A v1.0.1 AgentCard viewer, Ed25519 key fingerprint, capabilities, endpoints, trust score breakdown, recomputation check, receipt/review history, and owner/admin Block/Unblock/Recover controls with confirmation.
+  4. **Workflows (`/workflows`):** Enhanced `research -> write -> verify` stage pipeline visualizer, assignment reasons, A2A task IDs, receipts, verification verdicts, retries/rerouting display, Pause/Resume/Cancel controls, and final verified artifact viewer (reliable polling documented; SSE left optional for task event streams).
+  5. **Trust Center (`/trust`):** Identity/reliability/verification/review/tamper components, model formula & disclaimer, Hub public key, verification & review history (with Sybil risk flags & honest heuristic disclaimer), append-only reputation events, and quarantined agents with admin recovery.
+  6. **Security & Attack Simulator (`/security`):** Existing M5 3-attack live simulator with Reset/Repeat controls connected to the shared in-memory session.
+  7. **Activity & Audit (`/audit`):** Live tabs for `security_events`, immutable `audit_events`, and persisted A2A `tasks` (with expandable task event timelines and receipt hashes).
+  8. **Settings (`/settings`):** Organization profile, Hub identity (`keyId` + `publicKey`), bundled offline corpora, API key listing/minting (one-time plaintext display)/revocation, and explicit local security posture summary.
+- **Guided Hackathon Demo (`/demo`):** Interactive 10-step real walkthrough chaining live agent discovery → identity/trust inspection → real 3-agent workflow → persisted A2A tasks & receipts → artifact verification → Impersonation attack → Fake Review/Sybil attack → Bad-Work attack → Quarantine/reroute impact → Audit evidence, with explicit Reset & honest error handling (never fabricates or skips failed steps).
+- **Documentation & Verification:** Full architecture diagram, local setup, env vars, agent startup, demo walkthrough, limitations, security assumptions, troubleshooting, full Go/frontend/race/build suite, and live local smoke test.
 
 ### M7 — Integration & Hardening
 - End-to-end integration tests across Hub + 3 agents + rogue/backup worker.

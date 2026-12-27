@@ -1,7 +1,7 @@
 # TRUSTMESH — Implementation Status
 
 **Last updated:** 2026-12-28
-**Current Phase:** M4 committed (`4f095af`); **M5 implemented & verified**
+**Current Phase:** M5 committed (`bf7de18`); **M6 implemented & verifying — awaiting user review & commit approval**
 
 ---
 
@@ -14,8 +14,8 @@
 | **M2** | A2A v1.0.1 Communication | **DONE (Committed `8178133`)** | Canonical `lf.a2a.v1` types/validation/errors (`-32001..-32009`), migration `003_a2a_communication.sql`, `AgentServer` (`/.well-known/agent-card.json`, HTTP+JSON, JSON-RPC 2.0, SSE, canonical `GET :subscribe`), SSRF-safe signed client, verified Hub router, `/tm/v1/tasks*`, real 2-agent integration tests, `docs/A2A_CONFORMANCE.md`. |
 | **M3** | Trust & Reputation Engine | **DONE (Committed `2b44fba`)** | Migration `004_trust_reputation.sql`, Hub-signed immutable receipts, deterministic verifier, reproducible Bayesian/EWMA engine, 8-gate signed reviews, Sybil signals, trust quarantine enforced across discovery & all A2A routing even after admin operational recovery. |
 | **M4** | Multi-Agent Orchestration | **DONE (Committed `4f095af`)** | Migration `005_orchestration.sql` (`workflows`, `workflow_subtasks`, `workflow_events`), signed Hub-to-agent auth (`TM-Hub-*` / `TRUSTMESH-HUB-REQ-V1`), deterministic offline corpus (`incident-pack-01`), three real A2A agents (`researcher:8101`, `writer:8102`, `verifier:8103`) in `cmd/agents`, coordinator with trust-aware selection, retries/rerouting, pause/resume/cancel, `/tm/v1/workflows*`, `/tm/v1/hub/identity`, `/workflows` Next.js dashboard, M4 integration tests. |
-| **M5** | Security & Attack Simulator | **DONE** | Real `internal/demo` simulator executing Attack A (Impersonation & Replay), Attack B (Fake Reviews & Sybil damping), and Attack C (Bad Work -> `QUARANTINED` -> backup reroute -> router `403`), `/tm/v1/demo/*` (mounted only when `TM_DEMO_MODE=true`), mutex concurrency protection, non-destructive Reset preserving immutable ledger rows, `/security` Next.js simulator dashboard, M5 integration tests. |
-| **M6** | Professional Frontend | Not started | 12-view SaaS console backed by real API + SSE. |
+| **M5** | Security & Attack Simulator | **DONE (Committed `bf7de18`)** | Real `internal/demo` simulator executing Attack A (Impersonation & Replay), Attack B (Fake Reviews & Sybil damping), and Attack C (Bad Work -> `QUARANTINED` -> backup reroute -> router `403`), `/tm/v1/demo/*` (mounted only when `TM_DEMO_MODE=true`), mutex concurrency protection, non-destructive Reset preserving immutable ledger rows, `/security` Next.js simulator dashboard, M5 integration tests. |
+| **M6** | Demo Experience & Final Hackathon Readiness | **DONE (Uncommitted — Awaiting Approval)** | Unified responsive SaaS dashboard with shared in-memory `AuthProvider` across Overview (`/`), Agent Marketplace (`/agents`), Agent Details (`/agents/[id]`), Workflows (`/workflows` with DAG visualizer), Trust Center (`/trust`), Attack Simulator (`/security`), Guided 10-Step Demo (`/demo`), Activity & Audit (`/audit`), and Settings (`/settings`). Updated `README.md` with architecture diagram, setup, env vars, demo walkthrough, limitations, and troubleshooting. |
 | **M7** | Integration & Hardening | Not started | E2E tests, security review, M2 8 GB resource check. |
 | **M8** | Hackathon Demonstration | Not started | One-pager, demo script, AI usage log, limitations doc. |
 
@@ -65,5 +65,5 @@
 - [x] Signed Hub-to-agent requests (`TM-Hub-*`) & public Hub identity endpoint (M4)
 - [x] Three-agent orchestration (`Researcher -> Writer -> Verifier`) + offline corpus + retries/rerouting + pause/resume/cancel + `/workflows` dashboard (M4)
 - [x] Three real attack simulations + isolated ephemeral/backup workers + `/security` dashboard (M5)
-- [ ] Full 12-view Next.js dashboard & human controls (M6)
+- [x] Unified SaaS frontend across 8 core views + 10-step Guided Hackathon Demo backed 100% by real APIs (M6)
 - [ ] E2E integration tests, hardening & M8 hackathon deliverables (M7–M8)

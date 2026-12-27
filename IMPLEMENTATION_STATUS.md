@@ -1,7 +1,7 @@
 # TRUSTMESH — Implementation Status
 
 **Last updated:** 2026-12-28
-**Current Phase:** M0 verified; **M1 awaiting user approval (no M1 code written yet)**
+**Current Phase:** M0 committed (`dc09279`); **M1 implemented & verified — awaiting user approval for M2**
 
 ---
 
@@ -9,8 +9,8 @@
 
 | Milestone | Title | Status | Notes |
 |---|---|---|---|
-| **M0** | Foundation | **DONE (Verified)** | Go `1.27.5` (`arm64`), `go.work`, `modernc.org/sqlite` (WAL, `0600`), `GET /tm/v1/health`, Next.js `15.5.31` shell + same-origin proxy, Apache 2.0 `LICENSE`, `THIRD_PARTY_NOTICES.md`, `Makefile`, `README.md`. |
-| **M1** | Identity & Registry Core | **PLANNED (Awaiting Approval)** | Planning docs drafted; no implementation code written yet. |
+| **M0** | Foundation | **DONE (Committed `dc09279`)** | Go `1.27.5` (`arm64`), `go.work`, `modernc.org/sqlite` (WAL, `0600`), `GET /tm/v1/health`, Next.js `15.5.31` shell + same-origin proxy, Apache 2.0 `LICENSE`, `THIRD_PARTY_NOTICES.md`, `Makefile`, `README.md`. |
+| **M1** | Identity & Registry Core | **DONE (Verified, Awaiting Approval)** | Ed25519 keys, RFC 8785 JCS (official vectors tested), RFC 7515 JWS (`EdDSA`) AgentCards, PoP registration, dual-signed key rotation, durable `nonces.db` (aliasing/symlink/hardlink/concurrency/expiry tested), SSRF guard (IPv4/IPv6 + DNS rebinding + redirect tests), hashed API keys, RBAC, read-only demo cookie, tenant isolation, immutable `audit_events` triggers, M1 API + tests. |
 | **M2** | A2A v1.0.1 Communication | Not started | Canonical `lf.a2a.v1`, `GET SubscribeToTask`, `urn:trustmesh:ext:trust:v1`. |
 | **M3** | Trust & Reputation Engine | Not started | Receipts, evidence records, Bayesian/EWMA reputation, review gates, quarantine. |
 | **M4** | Multi-Agent Orchestration | Not started | Coordinator, Researcher, Verifier + deterministic offline corpus. |
@@ -49,13 +49,14 @@
 
 ## Feature Checklist (Honest Current State)
 
-- [x] `GET /tm/v1/health` (live, returns DB status)
+- [x] `GET /tm/v1/health` (live, returns DB + nonce DB status + FK check)
 - [x] SQLite WAL init & `0600` file permission check (`modernc.org/sqlite`, `CGO_ENABLED=0`)
 - [x] Next.js 15 TypeScript shell with same-origin rewrite proxy
-- [ ] Ed25519 identity, PoP registration, JWS AgentCards (M1)
-- [ ] Organizations, users, hashed API keys, RBAC, rate limiting (M1)
-- [ ] Agent registry, capabilities, discovery, visibility/org isolation, SSRF guard (M1)
-- [ ] Durable nonce replay protection DB (M1)
+- [x] Ed25519 identity, PoP registration, RFC 8785 JCS + RFC 7515 JWS AgentCards (M1)
+- [x] Organizations, users table, hashed API keys, RBAC, rate limiting (M1)
+- [x] Agent registry, capabilities, discovery, visibility/org isolation, SSRF guard (M1)
+- [x] Durable nonce replay protection DB with aliasing checks (M1)
+- [x] Dual-signed key rotation & immutable append-only `audit_events` (M1)
 - [ ] Canonical A2A v1.0.1 protocol endpoints & SSE (M2)
 - [ ] Execution receipts, evidence verification, reputation engine, reviews, quarantine (M3)
 - [ ] Coordinator, Researcher, Verifier + offline corpus + rerouting (M4)

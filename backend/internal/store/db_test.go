@@ -4,10 +4,11 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
-func TestOpenAndHealthCheck(t *testing.T) {
+func TestOpenMigrationsForeignKeysAndImmutableAudit(t *testing.T) {
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "nested", "trustmesh.db")
 
@@ -29,17 +30,36 @@ func TestOpenAndHealthCheck(t *testing.T) {
 	if err != nil {
 		t.Fatalf("HealthCheck failed: %v", err)
 	}
-	if !status.OK {
-		t.Fatalf("expected OK=true, got %+v", status)
+	if !status.OK || !status.ForeignKeys || status.Driver != "sqlite" || status.JournalMode != "wal" || status.SchemaVersion != LatestVersion {
+		t.Fatalf("unexpected health status: %+v", status)
 	}
-	if status.Driver != "sqlite" {
-		t.Fatalf("expected driver sqlite, got %q", status.Driver)
+
+	// Verify foreign key enforcement blocks orphan agent insert.
+	_, err = db.ExecRaw(
+		ctx,
+		`INSERT INTO agents (id, org_id, name, card_sha256, last_seen_at, expires_at, created_at, updated_at)
+		 VALUES ('agt_orphan', 'org_missing', 'orphan', 'abc', '2026-01-01T00:00:00Z', '2026-01-01T00:05:00Z', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`,
+	)
+	if err == nil || !strings.Contains(err.Error(), "FOREIGN KEY") {
+		t.Fatalf("expected FOREIGN KEY failure on orphan insert, got %v", err)
 	}
-	if status.JournalMode != "wal" {
-		t.Fatalf("expected journal mode wal, got %q", status.JournalMode)
+
+	// Verify audit_events is append-only (UPDATE and DELETE blocked by trigger).
+	if err := db.RecordAuditEvent(ctx, AuditEvent{
+		ActorType:  "system",
+		ActorID:    "test",
+		Action:     "test.append",
+		TargetType: "agent",
+		TargetID:   "agt_1",
+		Outcome:    "allowed",
+	}); err != nil {
+		t.Fatalf("RecordAuditEvent: %v", err)
 	}
-	if status.SchemaVersion != BootstrapVersion {
-		t.Fatalf("expected schema version %d, got %d", BootstrapVersion, status.SchemaVersion)
+	if _, err := db.ExecRaw(ctx, `UPDATE audit_events SET action = 'tampered'`); err == nil || !strings.Contains(err.Error(), "append-only") {
+		t.Fatalf("expected UPDATE on audit_events blocked, got %v", err)
+	}
+	if _, err := db.ExecRaw(ctx, `DELETE FROM audit_events`); err == nil || !strings.Contains(err.Error(), "append-only") {
+		t.Fatalf("expected DELETE on audit_events blocked, got %v", err)
 	}
 
 	// Verify reopen is idempotent.
@@ -53,7 +73,16 @@ func TestOpenAndHealthCheck(t *testing.T) {
 	defer func() { _ = reopened.Close() }()
 
 	status2, err := reopened.HealthCheck(ctx)
-	if err != nil || !status2.OK || status2.SchemaVersion != BootstrapVersion {
+	if err != nil || !status2.OK || status2.SchemaVersion != LatestVersion {
 		t.Fatalf("reopened HealthCheck failed: status=%+v err=%v", status2, err)
+	}
+
+	// Reject database ahead of supported schema version.
+	if _, err := reopened.ExecRaw(ctx, `INSERT INTO schema_migrations (version, applied_at) VALUES (99, '2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatalf("seed future version: %v", err)
+	}
+	_ = reopened.Close()
+	if _, err := Open(ctx, dbPath); err == nil {
+		t.Fatalf("expected error opening database ahead of binary schema version")
 	}
 }

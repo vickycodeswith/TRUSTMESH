@@ -2,6 +2,7 @@ export interface DBHealthStatus {
   ok: boolean;
   driver: string;
   journalMode: string;
+  foreignKeys: boolean;
   schemaVersion: number;
 }
 
@@ -13,4 +14,5 @@ export interface HealthResponse {
   demoMode: boolean;
   timestamp: string;
   db: DBHealthStatus;
+  nonceDbOk: boolean;
 }

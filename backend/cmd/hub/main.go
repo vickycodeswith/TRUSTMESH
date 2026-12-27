@@ -7,11 +7,15 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
 	"trustmesh/internal/api"
 	"trustmesh/internal/config"
+	"trustmesh/internal/nonce"
+	"trustmesh/internal/registry"
+	"trustmesh/internal/security"
 	"trustmesh/internal/store"
 )
 
@@ -39,13 +43,31 @@ func main() {
 		}
 	}()
 
+	// Fail closed if the durable nonce replay database cannot be verified or opened.
+	nonceCtx, nonceCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	nonceStore, err := nonce.Open(nonceCtx, cfg.NonceDBPath, cfg.DBPath)
+	nonceCancel()
+	if err != nil {
+		logger.Error("failed to initialize nonce replay database", "path", cfg.NonceDBPath, "error", err)
+		os.Exit(1)
+	}
+	defer func() {
+		if closeErr := nonceStore.Close(); closeErr != nil {
+			logger.Error("failed to close nonce replay database", "error", closeErr)
+		}
+	}()
+
 	dbHealth, err := db.HealthCheck(context.Background())
 	if err != nil || !dbHealth.OK {
 		logger.Error("sqlite initialization check failed", "status", dbHealth, "error", err)
 		os.Exit(1)
 	}
 
-	handler := api.NewServer(cfg, db, logger)
+	validator := security.NewEndpointValidator(cfg.AllowLoopback, cfg.AllowedLoopbackPorts)
+	limiter := security.NewRateLimiter(cfg.RateLimitRPS, cfg.RateLimitBurst, 4096)
+	reg := registry.NewService(db, nonceStore, validator)
+
+	handler := api.NewServer(cfg, db, nonceStore, reg, limiter, logger)
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           handler,
@@ -59,15 +81,41 @@ func main() {
 	shutdownCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		ticker := time.NewTicker(30 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-shutdownCtx.Done():
+				return
+			case <-ticker.C:
+				ctx, cancel := context.WithTimeout(shutdownCtx, 5*time.Second)
+				if _, err := reg.ReapExpired(ctx); err != nil && !errors.Is(err, context.Canceled) {
+					logger.Warn("agent TTL reaper error", "error", err)
+				}
+				if _, err := nonceStore.Cleanup(ctx); err != nil && !errors.Is(err, context.Canceled) {
+					logger.Warn("nonce cleanup error", "error", err)
+				}
+				cancel()
+			}
+		}
+	}()
+
 	errCh := make(chan error, 1)
 	go func() {
 		logger.Info(
 			"trustmesh hub listening",
 			"addr", cfg.Addr,
 			"protocolVersion", config.ProtocolVersion,
-			"milestone", "M0",
+			"milestone", "M1",
+			"demoMode", cfg.DemoMode,
+			"allowLoopback", cfg.AllowLoopback,
 			"dbDriver", dbHealth.Driver,
 			"dbJournalMode", dbHealth.JournalMode,
+			"foreignKeys", dbHealth.ForeignKeys,
 			"schemaVersion", dbHealth.SchemaVersion,
 		)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -78,6 +126,8 @@ func main() {
 
 	select {
 	case err := <-errCh:
+		stop()
+		wg.Wait()
 		if err != nil {
 			logger.Error("http server failed", "error", err)
 			os.Exit(1)
@@ -90,5 +140,6 @@ func main() {
 			logger.Error("graceful shutdown failed", "error", err)
 			os.Exit(1)
 		}
+		wg.Wait()
 	}
 }

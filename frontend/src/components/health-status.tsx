@@ -71,12 +71,14 @@ export function HealthStatus() {
         <div>
           <dt className="text-slate-500">SQLite</dt>
           <dd className="font-mono">
-            {data.db.ok ? "OK" : "DEGRADED"} ({data.db.journalMode})
+            {data.db.ok ? "OK" : "DEGRADED"} ({data.db.journalMode}, FK {data.db.foreignKeys ? "on" : "off"})
           </dd>
         </div>
         <div>
-          <dt className="text-slate-500">Schema</dt>
-          <dd className="font-mono">v{data.db.schemaVersion}</dd>
+          <dt className="text-slate-500">Schema / Nonce DB</dt>
+          <dd className="font-mono">
+            v{data.db.schemaVersion} · {data.nonceDbOk ? "OK" : "ERR"}
+          </dd>
         </div>
         <div>
           <dt className="text-slate-500">Mode</dt>

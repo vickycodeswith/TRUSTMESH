@@ -1,27 +1,36 @@
+import Link from "next/link";
 import { HealthStatus } from "@/components/health-status";
 
 const foundationItems = [
   { label: "Protocol Target", value: "Canonical A2A v1.0.1 (GET SubscribeToTask)" },
-  { label: "Backend Runtime", value: "Go (CGO_ENABLED=0)" },
-  { label: "Storage Engine", value: "SQLite (modernc.org/sqlite, WAL)" },
-  { label: "Task Execution", value: "Deterministic local corpus (LLM disabled)" },
+  { label: "Backend Runtime", value: "Go (CGO_ENABLED=0) + Hub Ed25519 signing" },
+  { label: "Storage Engine", value: "SQLite WAL (schema v5, immutable receipts)" },
+  { label: "Orchestration", value: "Researcher -> Writer -> Verifier (offline corpus)" },
 ];
 
 export default function HomePage() {
   return (
-    <main className="mx-auto flex min-h-screen max-w-4xl flex-col justify-center px-6 py-16">
-      <div className="mb-8">
-        <span className="inline-flex items-center rounded-full border border-sky-500/30 bg-sky-950/40 px-3 py-1 text-xs font-medium text-sky-300">
-          Milestone M0 · Development Foundation
-        </span>
-        <h1 className="mt-4 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-          TRUSTMESH
-        </h1>
-        <p className="mt-2 max-w-2xl text-sm text-slate-400 sm:text-base">
-          Verifiable multi-agent trust network foundation. Identity, registry,
-          canonical A2A v1.0.1 routing, reputation, and demo attack controls
-          begin in Milestone M1+.
-        </p>
+    <main className="mx-auto flex max-w-5xl flex-col px-6 py-12">
+      <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <span className="inline-flex items-center rounded-full border border-sky-500/30 bg-sky-950/40 px-3 py-1 text-xs font-medium text-sky-300">
+            Milestone M4 · Multi-Agent Orchestration
+          </span>
+          <h1 className="mt-4 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+            TRUSTMESH
+          </h1>
+          <p className="mt-2 max-w-2xl text-sm text-slate-400 sm:text-base">
+            Agents that discover, collaborate, verify, and earn measurable trust
+            over canonical A2A v1.0.1 with verifiable Ed25519 identities and
+            deterministic work verification.
+          </p>
+        </div>
+        <Link
+          href="/workflows"
+          className="inline-flex shrink-0 items-center justify-center rounded-md bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-500"
+        >
+          Open Orchestration Console
+        </Link>
       </div>
 
       <HealthStatus />

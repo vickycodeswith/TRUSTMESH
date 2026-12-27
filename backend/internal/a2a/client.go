@@ -23,6 +23,7 @@ type Client struct {
 	bearer     string
 	agentID    string
 	keyPair    *crypto.KeyPair
+	hubKeyPair *crypto.KeyPair
 }
 
 func NewClient(validator *security.EndpointValidator, timeout time.Duration) *Client {
@@ -43,6 +44,13 @@ func (c *Client) WithSigner(agentID string, kp crypto.KeyPair) *Client {
 	c.agentID = agentID
 	copyKP := kp
 	c.keyPair = &copyKP
+	return c
+}
+
+// WithHubSigner configures outbound Hub Ed25519 request signing (TM-Hub-* headers).
+func (c *Client) WithHubSigner(kp crypto.KeyPair) *Client {
+	copyKP := kp
+	c.hubKeyPair = &copyKP
 	return c
 }
 
@@ -205,6 +213,11 @@ func (c *Client) newSignedRequest(ctx context.Context, method, endpoint, targetA
 		req.Header.Set("TM-Signature", sig)
 		if tenant != "" {
 			req.Header.Set("TM-Tenant", tenant)
+		}
+	}
+	if c.hubKeyPair != nil {
+		if err := SignHubRequest(req, *c.hubKeyPair, targetAgentID, body); err != nil {
+			return nil, err
 		}
 	}
 	return req, nil

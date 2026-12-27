@@ -17,6 +17,7 @@ import (
 	"trustmesh/internal/config"
 	"trustmesh/internal/crypto"
 	"trustmesh/internal/nonce"
+	"trustmesh/internal/orchestrator"
 	"trustmesh/internal/registry"
 	"trustmesh/internal/router"
 	"trustmesh/internal/security"
@@ -36,6 +37,7 @@ type Server struct {
 	registry *registry.Service
 	router   *router.Service
 	trust    *trust.Service
+	orch     *orchestrator.Service
 	limiter  *security.RateLimiter
 	logger   *slog.Logger
 	handler  http.Handler
@@ -75,6 +77,7 @@ func NewServer(
 	s.registerRoutes(mux)
 	s.registerA2ARoutes(mux)
 	s.registerTrustRoutes(mux)
+	s.registerWorkflowRoutes(mux)
 
 	var h http.Handler = mux
 	h = s.rateLimitMiddleware(h)
@@ -114,6 +117,11 @@ func (s *Server) registerRoutes(mux *http.ServeMux) {
 // SetTrustService wires M3 trust/reputation handlers and discovery eligibility filtering.
 func (s *Server) SetTrustService(ts *trust.Service) {
 	s.trust = ts
+}
+
+// SetOrchestrator wires M4 workflow orchestration and human controls.
+func (s *Server) SetOrchestrator(o *orchestrator.Service) {
+	s.orch = o
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -199,7 +207,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		Status:          statusText,
 		Service:         "trustmesh-hub",
 		ProtocolVersion: config.ProtocolVersion,
-		Milestone:       "M3",
+		Milestone:       "M4",
 		DemoMode:        s.cfg.DemoMode,
 		Timestamp:       time.Now().UTC().Format(time.RFC3339),
 		DB:              dbStatus,

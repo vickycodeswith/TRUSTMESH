@@ -48,6 +48,11 @@ func (s *Service) SetTrustService(ts *trust.Service) {
 	s.trust = ts
 }
 
+// SetHubSigner configures verifiable Hub Ed25519 signing on every outbound A2A request.
+func (s *Service) SetHubSigner(kp crypto.KeyPair) {
+	s.client.WithHubSigner(kp)
+}
+
 // ResolveVisibleAgentCard returns the canonical A2A v1.0.1 AgentCard stored for a visible agent.
 func (s *Service) ResolveVisibleAgentCard(ctx context.Context, caller store.AuthIdentity, agentID string) ([]byte, *a2a.ProtocolError) {
 	cardResp, err := s.reg.GetAgentCard(ctx, caller, agentID)

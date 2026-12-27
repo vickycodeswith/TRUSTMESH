@@ -57,11 +57,16 @@
 - **Integration & APIs:** Auto-issue receipt/verification on terminal A2A tasks inside `internal/router`; enforce trust eligibility (`QUARANTINED` blocked) in discovery and routing; expose `/tm/v1/tasks/{id}/receipts`, `/tm/v1/trust`, `/tm/v1/trust/agents/{id}`, `/tm/v1/trust/agents/{id}/recompute`, `/tm/v1/trust/agents/{id}/recover`, `/tm/v1/trust/reviews`, `/tm/v1/trust/events`.
 - **Exit criteria:** Comprehensive tests (receipts/signatures/tampering/replay, verifier verdicts, reputation reproducibility, 8 review gates, Sybil indicators & false-positive check, quarantine/recovery, concurrent updates, audit immutability, M1/M2 regression), `gofmt`, `go vet`, `CGO_ENABLED=0` & `-race` tests, builds, docs updated, `references/` clean.
 
-### M4 — Multi-Agent Orchestration
-- Bundled deterministic offline evidence corpus (`internal/agents/corpus`).
-- `cmd/agents`: Lightweight runner hosting `coordinator` (`:8101`), `researcher` (`:8102`), `verifier` (`:8103`) communicating strictly over HTTP A2A v1.0.1 via the Hub.
-- Automatic capability-based partner discovery, subtask assignment, streaming updates, result aggregation, evidence verification, receipts, retry & rerouting, human pause/stop controls (`POST /tm/v1/tasks/{id}/pause`, `/stop`).
-- Optional LLM adapter interface kept disabled by default (`TM_LLM_PROVIDER=none`).
+### M4 — Multi-Agent Orchestration *(In Progress — M3 Checkpoint `2b44fba`)*
+- **Database migration (`005_orchestration.sql`):** `workflows`, `workflow_subtasks` (dependent DAG `research` → `write` → `verify`, unique `(workflow_id, step_key)`), and `workflow_events` with foreign keys and tenant-scoped indexes.
+- **Signed Hub-to-agent requests (`internal/a2a`, `internal/router`):** Hub signs every outbound A2A call with `TM-Hub-Key-Id`, `TM-Hub-Timestamp`, `TM-Hub-Nonce`, and `TM-Hub-Signature` (`TRUSTMESH-HUB-REQ-V1`). Agent servers verify Hub identity and reject unsigned/tampered/replayed calls (`401`). Public Hub key exposed at `GET /tm/v1/hub/identity`.
+- **Three real A2A v1.0.1 agents (`internal/agents`, `cmd/agents`):**
+  - `Researcher` (`:8101`, `research`): searches bundled deterministic offline corpus (`incident-pack-01`), returns structured findings, source citations, and canonical SHA-256 digest.
+  - `Writer` (`:8102`, `writing`): consumes researcher's actual findings output and produces a structured cited report artifact with SHA-256 digest.
+  - `Verifier` (`:8103`, `verification`): independently checks report citations, structure, and hash consistency, returning deterministic verdict & checks alongside M3's Hub verifier.
+- **Coordinator (`internal/orchestrator`):** Persists workflow + dependent subtasks; selects agents by capability, operational status, org access, minimum trust, and independent `trustState != QUARANTINED`; executes each subtask as a real persisted A2A task through `router.Service`; handles timeouts, failures, bounded retries, trust-aware rerouting, cancellation propagation, duplicate-execution guards, and human controls (**pause / resume / cancel**).
+- **Workflow APIs & Dashboard:** `/tm/v1/workflows*`, `/tm/v1/hub/identity`, `/tm/v1/demo/corpus`; functional Next.js `/workflows` dashboard displaying real workflow status, subtask graph, assignment reasons, execution events, verification verdicts, final result, and working Pause/Resume/Cancel controls (zero fabricated stats).
+- **Exit criteria:** Full integration test suite covering 3-agent collaboration, dependency ordering, real A2A task/receipt/verification persistence, trust-aware selection, post-recovery quarantine rejection, failure/timeout reassignment, retry limits, pause/resume/cancel, cross-org isolation, and concurrent workflows; `gofmt`, `go vet`, `CGO_ENABLED=0` & `-race` tests, builds, docs updated, `references/` clean.
 
 ### M5 — Security & Attack Simulator
 - Controlled local-only `/tm/v1/demo/*` (mounted ONLY when `TM_DEMO_MODE=true` and bound to `127.0.0.1`) + isolated temporary rogue/backup worker (`:8104`).

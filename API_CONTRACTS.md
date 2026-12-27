@@ -1,7 +1,7 @@
 # TRUSTMESH — API Contracts (`/tm/v1/*` & Canonical A2A v1.0.1)
 
 **Last updated:** 2026-12-28
-**Status:** `GET /tm/v1/health` (M0), Identity/Registry/Security/Audit (M1), Canonical A2A v1.0.1 + `/tm/v1/tasks*` (M2), and Trust/Receipts/Reviews/Reputation/Recovery (M3) are **implemented and tested**. M4–M5 endpoints (`POST /tm/v1/tasks`, `pause`/`stop`, `demo/*`) remain planned.
+**Status:** M0–M4 endpoints (`health`, `organizations`, `api-keys`, `agents`, `a2a/*`, `tasks*`, `receipts`, `trust/*`, `hub/identity`, `corpora`, `workflows*`, `security/events`, `audit`) are **implemented and tested**. M5 (`demo/*` attack simulator) remains planned.
 
 ---
 
@@ -87,6 +87,19 @@
 | `POST /tm/v1/trust/reviews` | Reviewer Org Bearer + Agent Ed25519 Sig | **Implemented (M3)** | 8-gate receipt-backed review submission (`403`/`409`/`401` logged to `security_events`) |
 | `GET /tm/v1/trust/reviews` | Scoped Org / Demo Cookie | **Implemented (M3)** | List reviews with `effectiveWeight`, `sybilRiskScore`, and `sybilFlagsJson` |
 | `GET /tm/v1/trust/events` | Scoped Org / Demo Cookie | **Implemented (M3)** | Append-only reputation event ledger |
+
+### Orchestration, Hub Identity & Human Controls *(M4 Implemented)*
+| Method & Path | Auth | Status | Purpose |
+|---|---|---|---|
+| `GET /tm/v1/hub/identity` | Public | **Implemented (M4)** | Public Hub Ed25519 `keyId` & `publicKey` (never private key) |
+| `GET /tm/v1/corpora` | Org Bearer / Demo Cookie | **Implemented (M4)** | List bundled deterministic offline corpora |
+| `POST /tm/v1/workflows` | Org Bearer (non-demo) | **Implemented (M4)** | Create & launch persisted 3-agent workflow (`research -> write -> verify`) |
+| `GET /tm/v1/workflows` | Scoped Org / Demo Cookie | **Implemented (M4)** | List org-scoped workflows |
+| `GET /tm/v1/workflows/{id}` | Scoped Org / Demo Cookie | **Implemented (M4)** | Workflow detail, dependent subtasks, assignment reasons, task/receipt IDs, verdicts, final result |
+| `GET /tm/v1/workflows/{id}/events` | Scoped Org / Demo Cookie | **Implemented (M4)** | Workflow execution event timeline |
+| `POST /tm/v1/workflows/{id}/pause` | Scoped Org (non-demo) | **Implemented (M4)** | Pause running/pending workflow |
+| `POST /tm/v1/workflows/{id}/resume` | Scoped Org (non-demo) | **Implemented (M4)** | Resume paused workflow |
+| `POST /tm/v1/workflows/{id}/cancel` | Scoped Org (non-demo) | **Implemented (M4)** | Cancel workflow & propagate cancellation to pending subtasks |
 
 ### Security, Audit & Demo *(M1 / M5)*
 | Method & Path | Auth | Purpose |

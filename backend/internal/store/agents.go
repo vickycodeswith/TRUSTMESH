@@ -604,8 +604,12 @@ func (d *DB) SetAgentStatusAndRevokeKeys(ctx context.Context, agentID, orgID str
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	query := `UPDATE agents SET status = ?, availability = 'offline', updated_at = ? WHERE id = ?`
-	args := []any{newStatus, now, agentID}
+	newAvail := "offline"
+	if newStatus == "active" {
+		newAvail = "available"
+	}
+	query := `UPDATE agents SET status = ?, availability = ?, updated_at = ? WHERE id = ?`
+	args := []any{newStatus, newAvail, now, agentID}
 	if !isAdmin {
 		query += ` AND org_id = ?`
 		args = append(args, orgID)

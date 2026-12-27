@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"trustmesh/internal/api"
 	"trustmesh/internal/config"
 	"trustmesh/internal/nonce"
+	"trustmesh/internal/orchestrator"
 	"trustmesh/internal/registry"
 	"trustmesh/internal/router"
 	"trustmesh/internal/security"
@@ -72,15 +74,22 @@ func main() {
 	}
 	defer hubKP.Zero()
 
+	shutdownCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
 	validator := security.NewEndpointValidator(cfg.AllowLoopback, cfg.AllowedLoopbackPorts)
 	limiter := security.NewRateLimiter(cfg.RateLimitRPS, cfg.RateLimitBurst, 4096)
 	reg := registry.NewService(db, nonceStore, validator)
 	trustSvc := trust.NewService(db, nonceStore, hubKP)
 	rtr := router.NewService(db, reg, validator)
 	rtr.SetTrustService(trustSvc)
+	rtr.SetHubSigner(hubKP)
+	orch := orchestrator.NewService(shutdownCtx, db, reg, rtr, trustSvc)
+	orch.SetKeysDir(filepath.Dir(cfg.HubKeyPath))
 
 	handler := api.NewServer(cfg, db, nonceStore, reg, rtr, limiter, logger)
 	handler.SetTrustService(trustSvc)
+	handler.SetOrchestrator(orch)
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           handler,
@@ -90,9 +99,6 @@ func main() {
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 	}
-
-	shutdownCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 
 	var wg sync.WaitGroup
 	wg.Add(1)
@@ -123,7 +129,7 @@ func main() {
 			"trustmesh hub listening",
 			"addr", cfg.Addr,
 			"protocolVersion", config.ProtocolVersion,
-			"milestone", "M3",
+			"milestone", "M4",
 			"demoMode", cfg.DemoMode,
 			"allowLoopback", cfg.AllowLoopback,
 			"dbDriver", dbHealth.Driver,
@@ -154,5 +160,6 @@ func main() {
 			os.Exit(1)
 		}
 		wg.Wait()
+		orch.Wait()
 	}
 }

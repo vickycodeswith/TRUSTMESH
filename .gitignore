@@ -1,0 +1,43 @@
+# TRUSTMESH local artifacts & runtime state
+.env
+.env.local
+.env.*.local
+*.env
+!.env.example
+
+# SQLite databases & WAL files
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+backend/data/
+data/
+
+# Cryptographic keys (NEVER commit private keys)
+*.key
+*.pem
+*.seed
+keys/
+
+# Go build outputs & coverage
+backend/bin/
+bin/
+coverage.out
+*.test
+
+# Next.js / Node
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/next-env.d.ts
+frontend/*.tsbuildinfo
+.vercel/
+npm-debug.log*
+
+# OS / Editor
+.DS_Store
+.idea/
+.vscode/
+*.swp

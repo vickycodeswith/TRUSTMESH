@@ -1,0 +1,64 @@
+# TRUSTMESH — Implementation Status
+
+**Last updated:** 2026-12-28
+**Current Phase:** M0 verified; **M1 awaiting user approval (no M1 code written yet)**
+
+---
+
+## Milestone Progress
+
+| Milestone | Title | Status | Notes |
+|---|---|---|---|
+| **M0** | Foundation | **DONE (Verified)** | Go `1.27.5` (`arm64`), `go.work`, `modernc.org/sqlite` (WAL, `0600`), `GET /tm/v1/health`, Next.js `15.5.31` shell + same-origin proxy, Apache 2.0 `LICENSE`, `THIRD_PARTY_NOTICES.md`, `Makefile`, `README.md`. |
+| **M1** | Identity & Registry Core | **PLANNED (Awaiting Approval)** | Planning docs drafted; no implementation code written yet. |
+| **M2** | A2A v1.0.1 Communication | Not started | Canonical `lf.a2a.v1`, `GET SubscribeToTask`, `urn:trustmesh:ext:trust:v1`. |
+| **M3** | Trust & Reputation Engine | Not started | Receipts, evidence records, Bayesian/EWMA reputation, review gates, quarantine. |
+| **M4** | Multi-Agent Orchestration | Not started | Coordinator, Researcher, Verifier + deterministic offline corpus. |
+| **M5** | Security & Attack Simulator | Not started | Impersonation, Fake Reviews/Sybil, Bad Work + rogue/backup worker. |
+| **M6** | Professional Frontend | Not started | 12-view SaaS console backed by real API + SSE. |
+| **M7** | Integration & Hardening | Not started | E2E tests, security review, M2 8 GB resource check. |
+| **M8** | Hackathon Demonstration | Not started | One-pager, demo script, AI usage log, limitations doc. |
+
+---
+
+## Known M0 vs. Master-Spec Mismatches (To Reconcile Starting in M1)
+
+| Item | Current M0 / `ARCHITECTURE.md` | Master Build Specification | Resolution |
+|---|---|---|---|
+| **Milestone numbering** | `ARCHITECTURE.md` uses M0–M6 | Master spec uses M0–M8 | **Adopted M0–M8** in `PROJECT_PLAN.md` (source of truth going forward). |
+| **API route paths** | `ARCHITECTURE.md` drafted `/tm/v1/orgs`, `/reviews`, `/verifications`, `/events` | Master spec defines `/tm/v1/{health,agents,agents/{id},agents/{id}/card,agents/discover,tasks,tasks/{id},tasks/{id}/events,tasks/{id}/receipts,trust,trust/reviews,trust/events,security/events,audit,demo}` | **Adopted master spec paths** in `API_CONTRACTS.md`. |
+| **Database table names** | `ARCHITECTURE.md` drafted `orgs`, `agent_skills`, `verifications`, `reputation_state`, `audit_logs` | Master spec specifies `organizations`, `users`, `agents`, `agent_capabilities`, `agent_keys`, `agent_cards`, `agent_endpoints`, `tasks`, `task_assignments`, `task_events`, `execution_receipts`, `evidence_records`, `reviews`, `reputation_events`, `reputation_snapshots`, `nonces`, `api_keys`, `security_events`, `audit_events` | **Adopted master spec schema** starting in M1 migration `002_identity_registry.sql` (keeping `schema_migrations`, `app_meta`, `registration_challenges`, and separate `nonces.db`). |
+| **SQLite DSN path escaping** | `internal/store/db.go` formats `file:%s?...` directly | Safe handling of special chars (`?`, `#`, spaces) & symlink/hardlink checks | Harden in M1 when introducing `nonces.db` & `internal/nonce`. |
+| **Demo loopback enforcement** | `config.Load()` allows `TM_DEMO_MODE=true` with any `TM_ADDR` | Demo mode must bind only to `127.0.0.1` | Enforce in M1 `config.Load()` (reject non-loopback `TM_ADDR` when `TM_DEMO_MODE=true`). |
+| **API security headers / CSP** | M0 sets `nosniff`, `DENY`, `no-referrer`; no CSP, rate limiter, or body-limit middleware yet | Full CSP, rate limiting, request body limits, secret redaction | Implement in M1 `internal/security` + `internal/api`. |
+| **Initial Git commit** | `app/` repo has 0 commits (all files untracked) | Clean commit history for `app/` | Ready for user to approve initial M0 commit or commit alongside M1. |
+| **Go version** | `go.mod` / `go.work` specify `go 1.27.5` (Homebrew arm64 installed) | Latest stable Go for Apple Silicon | Aligned (`go1.27.5 darwin/arm64`). |
+
+---
+
+## Reference Repository Integrity
+
+| Repository | Status | Notes |
+|---|---|---|
+| `references/AgentExchange` (`e815c1c`) | Clean (unmodified) | Apache 2.0; audit & design patterns only; no code copied |
+| `references/peerclaw` (`cc56fa0`) | Clean (unmodified) | Umbrella docs only; `peerclaw-server` (BSL 1.1) excluded |
+| `references/A2A` (`bdd9c9ed`) | Clean (unmodified) | Apache 2.0; canonical `lf.a2a.v1` spec reference |
+| `references/omni-agent` (`baddea4`) | Clean (unmodified) | MIT; audit & UI/RAG lessons only; insecure exec excluded |
+
+---
+
+## Feature Checklist (Honest Current State)
+
+- [x] `GET /tm/v1/health` (live, returns DB status)
+- [x] SQLite WAL init & `0600` file permission check (`modernc.org/sqlite`, `CGO_ENABLED=0`)
+- [x] Next.js 15 TypeScript shell with same-origin rewrite proxy
+- [ ] Ed25519 identity, PoP registration, JWS AgentCards (M1)
+- [ ] Organizations, users, hashed API keys, RBAC, rate limiting (M1)
+- [ ] Agent registry, capabilities, discovery, visibility/org isolation, SSRF guard (M1)
+- [ ] Durable nonce replay protection DB (M1)
+- [ ] Canonical A2A v1.0.1 protocol endpoints & SSE (M2)
+- [ ] Execution receipts, evidence verification, reputation engine, reviews, quarantine (M3)
+- [ ] Coordinator, Researcher, Verifier + offline corpus + rerouting (M4)
+- [ ] Three attack simulations + isolated rogue/backup worker (M5)
+- [ ] Full 12-view Next.js dashboard & human controls (M6)
+- [ ] E2E integration tests, hardening & M8 hackathon deliverables (M7–M8)

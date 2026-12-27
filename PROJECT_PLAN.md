@@ -1,0 +1,79 @@
+# TRUSTMESH — Project Plan (M0–M8)
+
+**Last updated:** 2026-12-28
+**Protocol target:** Canonical **A2A v1.0.1** (`lf.a2a.v1`, `GET /tasks/{id}:subscribe`, `/.well-known/agent-card.json`, extension `urn:trustmesh:ext:trust:v1`)
+**Stack:** Go `1.27.5` (`CGO_ENABLED=0`), `modernc.org/sqlite` (WAL), Next.js `15.5.31`, React `19`, TypeScript `5.7`, Tailwind CSS `3.4`, npm
+**Target host:** Apple MacBook Air M2, 8 GB RAM (no Docker, Redis, or PostgreSQL)
+
+> Note: This plan supersedes the coarser M0–M6 milestone numbering in `ARCHITECTURE.md` by adopting the canonical **M0–M8** delivery sequence.
+
+---
+
+## Core Product Modules
+
+1. **Module 01 — Agent Marketplace:** Registration, profiles, owner/org isolation, capabilities, categories, visibility (`public`/`private`), endpoint verification, discovery/search, invocation, routing, usage stats, API auth, rate limiting.
+2. **Module 02 — Identity & Trust Network:** Ed25519 keys, PoP registration, JWS-signed AgentCards (RFC 8785 JCS + RFC 7515 EdDSA), request signatures, durable replay protection, explainable Bayesian/EWMA reputation, receipt-backed reviews, trust badges, blocking, quarantine, recovery rules, suspicious activity detection.
+3. **Module 03 — A2A v1.0.1 Communication:** Canonical AgentCards, ProtoJSON codec (`camelCase` + `SCREAMING_SNAKE_CASE`, flattened `Part`, no `kind` discriminator), HTTP+JSON & JSON-RPC 2.0 bindings, SSE streaming, canonical `GET SubscribeToTask`, `A2A-Version: 1.0`, canonical error codes (`-32001..-32009`), extension `urn:trustmesh:ext:trust:v1`.
+4. **Module 04 — Multi-Agent Orchestration:** `coordinator`, `researcher`, `verifier`, plus isolated temporary `rogue/backup` worker for controlled attack demos. Deterministic offline local corpus by default (`TM_LLM_PROVIDER=none`), automatic partner discovery, subtask execution, evidence verification, receipts, retry & rerouting, human pause/stop controls.
+
+---
+
+## Milestone Roadmap & Exit Criteria
+
+### M0 — Foundation *(Completed)*
+- Go workspace (`go.work`), backend module (`trustmesh`), pure-Go SQLite (`modernc.org/sqlite`, WAL, `0600`), embedded bootstrap migration, `GET /tm/v1/health`, Next.js 15 TypeScript shell with same-origin proxy, `LICENSE` (Apache 2.0), `THIRD_PARTY_NOTICES.md`, `Makefile`, `README.md`.
+
+### M1 — Identity & Registry Core *(Proposed Next — Awaiting Approval)*
+- **Database migrations:** `002_identity_registry.sql` creating `organizations`, `users`, `api_keys` (SHA-256 hashed only), `agents`, `agent_capabilities`, `agent_keys`, `agent_cards`, `agent_endpoints`, `registration_challenges`, `security_events`, `audit_events`. Separate durable `nonces.db` with symlink/hardlink/query-path aliasing guards.
+- **Cryptography (`internal/crypto`):** Ed25519 keygen/load/save (`0600`), key ID (`kid`), RFC 8785 JCS canonicalizer, RFC 7515 JWS (`alg: EdDSA`) sign/verify for `AgentCard`, PoP challenge signing/verification, canonical HTTP request signature binding (`method`, `path+query`, `target`, `tenant`, `timestamp`, `nonce`, `body_sha256`).
+- **Security (`internal/security`):** SSRF guard (`http/https` only, DNS/IP blocking for metadata/link-local/RFC1918, explicit loopback allowlist for configured demo ports only), per-IP/org rate limiter, request size limits, secret redaction in `slog`, safe error responses, security headers + API CSP.
+- **Auth (`internal/auth`):** SHA-256 API key lookup (`Authorization: Bearer` only — reject `?api_key=`), organization RBAC (`admin`, `member`, `demo`), demo read-only `HttpOnly; SameSite=Lax` cookie support (disabled by default; binds `127.0.0.1` when `TM_DEMO_MODE=true`).
+- **Registry (`internal/registry`):** Challenge issuance, PoP registration, profile/capabilities/categories, endpoint URL validation, public/private visibility & org isolation, capability search/discovery, heartbeat (signature + ownership required), dual-signed key rotation, revoke/block, TTL reaper.
+- **API (`internal/api`):** `/tm/v1/organizations`, `/tm/v1/agents`, `/tm/v1/agents/{id}`, `/tm/v1/agents/{id}/card`, `/tm/v1/agents/discover`, `/tm/v1/agents/challenges`, `/tm/v1/agents/{id}/heartbeat`, `/tm/v1/agents/{id}/rotate-key`, `/tm/v1/security/events`, `/tm/v1/audit`.
+- **Exit criteria:** Unit/API/DB/crypto/authz/replay/SSRF tests pass (positive & negative cases), `CGO_ENABLED=0 go build` & `go vet` pass, `references/` clean.
+
+### M2 — A2A v1.0.1 Communication
+- `internal/a2a`: Minimal canonical ProtoJSON Go structs (`AgentCard`, `AgentInterface`, `AgentSkill`, `AgentCapabilities`, `AgentCardSignature`, `Task`, `TaskState`, `TaskStatus`, `Message`, `Part`, `Artifact`, `StreamResponse`), strict validators, JSON-RPC 2.0 + HTTP+JSON handlers (`SendMessage`, `SendStreamingMessage`, `GetTask`, `ListTasks`, `CancelTask`, canonical `GET SubscribeToTask`, optional `GetExtendedAgentCard`), canonical error mapping (`-32001..-32009`), SSE framing, extension URI `urn:trustmesh:ext:trust:v1`, signed A2A client.
+- `internal/router`: Verified proxy forwarding to SSRF-validated agent endpoints, `tasks`, `task_assignments`, `task_events` persistence.
+- Canonical JSON fixture tests + `docs/A2A_CONFORMANCE.md`.
+
+### M3 — Trust & Reputation Engine
+- `evidence_records`, `execution_receipts` (SHA-256 hash + hub/agent signatures), `reviews`, `reputation_events`, `reputation_snapshots`.
+- `internal/verifier`: Deterministic contract checker (JSON schema/required fields, citation checks, SHA-256 artifact integrity) + independent peer verifier verdict recording.
+- `internal/reputation`: Documented, explainable formula separating identity ($I$), reliability ($R_{\text{rel}}$), objective verification ($V$), Bayesian receipt-backed reviews ($S_{\text{rev}}$), and tamper penalties ($P_{\text{tamper}}$). Six hard review gates, Sybil/same-org damping, pairwise burst saturation, quarantine & trust recovery rules.
+- Endpoints: `/tm/v1/tasks/{id}/receipts`, `/tm/v1/trust`, `/tm/v1/trust/reviews`, `/tm/v1/trust/events`.
+
+### M4 — Multi-Agent Orchestration
+- Bundled deterministic offline evidence corpus (`internal/agents/corpus`).
+- `cmd/agents`: Lightweight runner hosting `coordinator` (`:8101`), `researcher` (`:8102`), `verifier` (`:8103`) communicating strictly over HTTP A2A v1.0.1 via the Hub.
+- Automatic capability-based partner discovery, subtask assignment, streaming updates, result aggregation, evidence verification, receipts, retry & rerouting, human pause/stop controls (`POST /tm/v1/tasks/{id}/pause`, `/stop`).
+- Optional LLM adapter interface kept disabled by default (`TM_LLM_PROVIDER=none`).
+
+### M5 — Security & Attack Simulator
+- Controlled local-only `/tm/v1/demo/*` (mounted ONLY when `TM_DEMO_MODE=true` and bound to `127.0.0.1`) + isolated temporary rogue/backup worker (`:8104`).
+- Three mandatory attack flows with structured evidence reports (scenario, attacker behavior, detection, defense, result, reputation impact, audit evidence):
+  1. Agent Impersonation (spoofed identity, tampered card, invalid signature, replay).
+  2. Fake Reviews / Sybil Behavior (unbacked review, duplicate, self-review, same-org collusion burst).
+  3. Bad Work After Task Acceptance (incomplete/fabricated/tampered output → verdict `FAIL`/`TAMPERED` → penalty → quarantine → automatic reroute).
+
+### M6 — Professional Frontend
+- Enterprise developer platform UI using real backend data & SSE via same-origin rewrites (no mock metrics, no dead buttons, zero `dangerouslySetInnerHTML`, strict CSP).
+- Navigation covering all 12 views: Overview, Agent Marketplace, Agent Registry, Trust Network, A2A Explorer, Workflow Builder, Live Agent Monitor, Attack Simulator, Task History, Security Events, Audit Logs, Settings.
+- Human pause/stop/block controls with confirmation dialogs; clear demo-seed labeling.
+
+### M7 — Integration & Hardening
+- End-to-end integration tests across Hub + 3 agents + rogue/backup worker.
+- Security audit pass (headers, CSP, authz matrix, SSRF, replay, secret redaction, body limits, timeouts, graceful shutdown).
+- Memory/CPU spot check on M2 8 GB RAM. Accessibility & error-state polish.
+
+### M8 — Hackathon Demonstration
+- Reproducible 2-command local startup & clean shutdown.
+- One-page architecture & results summary, documented limitations/omitted features, AI usage log, final setup guide, final 3-minute demo script.
+
+---
+
+## Execution Rules
+- One approved milestone at a time; stop for approval after each milestone report.
+- Never modify `references/`.
+- No Docker, Redis, PostgreSQL, arbitrary shell/JS/SQL execution, or mandatory external API keys.
+- Run formatting, `go vet`, tests, static build, frontend typecheck/build, and git diff check before reporting each milestone.

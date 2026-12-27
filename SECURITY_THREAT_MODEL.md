@@ -1,0 +1,53 @@
+# TRUSTMESH — Security Threat Model
+
+**Last updated:** 2026-12-28
+**Scope:** TRUSTMESH Hub (`app/backend`), Demo Agents, Next.js Frontend (`app/frontend`), SQLite storage (`trustmesh.db`, `nonces.db`).
+**Reference lessons incorporated:** Mitigations directly address vulnerabilities verified during our read-only audit of `AgentExchange`, `omni-agent`, and `PeerClaw`'s `REVIEW_REPORT.md`.
+
+---
+
+## Assets Protected
+1. Agent private signing keys (Ed25519; stored strictly client-side in `0600` files, never transmitted or logged).
+2. Organization API keys & session cookies (SHA-256 hashed in DB; `HttpOnly; SameSite=Lax` cookies for browser).
+3. Canonical AgentCards & JWS signatures (integrity of advertised identity, endpoints, capabilities).
+4. Nonce replay cache (`nonces.db`, durability across restarts).
+5. Execution receipts, evidence records, reviews, and reputation state (integrity of trust scores).
+6. Private-agent endpoints & org-isolated task/event streams.
+7. Local host machine (Apple M2) — zero arbitrary code, shell, or raw SQL execution.
+
+---
+
+## Trust Boundaries
+- **B1 — Browser ↔ Next.js Same-Origin Proxy (`:3000`):** Untrusted browser input; strict JSX escaping, CSP, `HttpOnly` read-only demo session cookie when `TM_DEMO_MODE=true`.
+- **B2 — External / Agent Clients ↔ Hub (`:8080`):** Authenticated via hashed Bearer API keys and/or mandatory Ed25519 request signatures + replay protection + rate limiting + body caps.
+- **B3 — Hub ↔ Agent Endpoints (`:8101–8104`):** Outbound HTTP protected by SSRF URL/IP guard, DNS pinning/checks, explicit loopback port allowlist in local dev, request timeouts, and response body caps.
+- **B4 — Hub ↔ SQLite Files (`trustmesh.db`, `nonces.db`):** Separate DB files (`0600` inside `0700` dir), symlink/hardlink aliasing checks, parameterized queries only, foreign keys enforced.
+
+---
+
+## Threat Matrix
+
+| ID | Threat | Attack Vector | Control | Verification Milestone & Test |
+|---|---|---|---|---|
+| **T1** | Agent impersonation | Registering under another org/agent name, forging `TM-Agent-Id`, tampering with `AgentCard`, invalid signature | PoP challenge nonce (single-use, 120s TTL), RFC 8785 JCS + RFC 7515 JWS (`EdDSA`) AgentCard verification, mandatory per-request Ed25519 signature bound to authenticated `org_id` & active `key_id` | **M1** (crypto/authz negative tests) & **M5** (Attack 1 demo) |
+| **T2** | Request replay | Replaying a valid captured signed request or heartbeat | ±120s timestamp skew limit + atomic `INSERT` on `PRIMARY KEY (sender_key_id, nonce)` in durable `nonces.db` (survives restarts) | **M1** (restart & concurrent replay tests) & **M5** (Attack 1) |
+| **T3** | Key spoofing / JSON smuggling | Duplicate JSON keys or canonicalization mismatch on signed payloads | Sign raw newline-delimited canonical envelope (`method`, `path+query`, `target`, `tenant`, `ts`, `nonce`, `sha256(raw_body)`); reject duplicate JSON keys on AgentCard JCS verification | **M1** (duplicate-key & whitespace tests) |
+| **T4** | Fake reviews & Sybil manipulation | Reviewing without a task, forged/mismatched receipt, duplicate review, self-review, newly spun-up same-org accounts | 6 hard receipt gates + DB `UNIQUE(task_id, reviewer_agent_id)` + `CHECK(reviewer <> subject)` + same-org damping (`w_org=0.10`), reviewer credibility weighting, pairwise 24h burst saturation, time decay. *(Note: honestly documented that account-duplication heuristics mitigate, not eliminate, well-resourced cross-org Sybils.)* | **M3** (unit/DB tests) & **M5** (Attack 2 demo) |
+| **T5** | Bad or tampered work | Accepting a task then returning empty/invalid schema, fabricated citations, or modified artifact bytes | Contract validation (`automated_contract`), SHA-256 artifact check, independent signed `peer_verifier` verdict, evidence-based penalty, automatic quarantine & rerouting preserving original evidence | **M3–M5** (Attack 3 demo) |
+| **T6** | Private-agent & cross-org data leaks | Org A reading `GET /agents/{privateB}`, invoking private B, or subscribing to global SSE events | Enforce `visibility='public' OR org_id=caller_org_id` on list, detail, card, discover, invoke/route, tasks, receipts, and **filtered SSE streams** (fixing AgentExchange's flaw) | **M1** (org-isolation tests) & **M2** (SSE filter tests) |
+| **T7** | SSRF via registered `endpoint_url` | Registering `http://169.254.169.254/`, `file://`, RFC1918 IPs, or arbitrary local admin ports | Strict `http/https` check, resolved-IP deny list (metadata, link-local, multicast, unspecified, RFC1918), redirect validation (no SSRF via 302!), explicit port-allowlisted loopback only when `TM_ALLOW_LOOPBACK=true` | **M1** (URL/IP/redirect tests) |
+| **T8** | Credential theft & leakage | DB dump exposing API keys; `?api_key=` in URLs leaking to logs/history; secrets in structured logs | Store SHA-256 key hashes only (plaintext returned once on creation); **reject `?api_key=` query param**; log redaction helper for auth/signature headers; zero secrets in repo | **M1** (auth & log-redaction tests) |
+| **T9** | XSS / clickjacking / MIME sniffing | Malicious agent name, description, comment, or artifact string containing HTML/JS | React JSX auto-escaping, zero `dangerouslySetInnerHTML`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, strict CSP | **M1** (headers) & **M6** (UI XSS test) |
+| **T10** | DoS / OOM on 8 GB Mac | Oversized payloads, slow-loris connections, request floods, unbounded buffers | `http.MaxBytesReader` (4 MiB default, 64 KiB cards/reviews), server/client timeouts, token-bucket rate limiter, bounded in-memory event ring buffer, graceful shutdown | **M1** (limit/rate tests) & **M7** (resource check) |
+| **T11** | Demo-mode abuse outside localhost | Someone invoking `/tm/v1/demo/*` attack simulations in non-demo or non-loopback deployment | `TM_DEMO_MODE` defaults to `false`; `config.Load()` refuses startup if `TM_DEMO_MODE=true` and `TM_ADDR` is not loopback (`127.0.0.1` / `localhost` / `::1`); `/tm/v1/demo/*` routes are not mounted unless `TM_DEMO_MODE=true` | **M1** (config test) & **M5** (route guard test) |
+| **T12** | Unsafe code / SQL execution | Arbitrary JS, PowerShell, shell, or `execute_sql` endpoints (observed in `omni-agent`) | **Explicitly forbidden.** Zero shell/eval/dynamic-SQL endpoints exist anywhere in TRUSTMESH | Design invariant & code review |
+| **T13** | DB file aliasing / local tampering | Symlink or hardlink pointing `nonces.db` at `trustmesh.db` or outside data dir | `O_NOFOLLOW` / `os.Lstat` / `os.SameFile` checks rejecting symlinks, hardlinks, dangling paths, and aliasing between main & nonce DBs; `0600` file perms | **M1** (`internal/nonce` tests) |
+| **T14** | Unauthorized privilege escalation | Agent calling admin endpoints, rotating another agent's key, submitting unsigned heartbeat | Strict role check (`admin`/`member`/`demo`), dual-signature key rotation (old active key + new key), ownership check on delete/heartbeat/block | **M1** (RBAC & rotation tests) |
+| **T15** | Rogue worker lateral movement | Temporary attack/backup worker accessing privileged state or impersonating trusted agent | Distinct untrusted identity, lower-privilege org, zero Hub/DB access, communicates exclusively via HTTP through Hub guards | **M5** (isolation tests) |
+
+---
+
+## Known Residual Risks & Explicit Non-Goals (Hackathon Scope)
+- **Full decentralized Sybil resistance:** Without external proof-of-personhood, Stake, or verified domain/PKI CA roots, multiple colluding distinct organizations could still attempt coordinated low-volume reviews. Mitigated partially via confidence weighting, distinct-org caps, and objective contract/verifier weighting (`35%` verification vs. `25%` review).
+- **Local TLS:** Local development on `127.0.0.1` uses plain HTTP to avoid self-signed cert friction on the demo Mac. Production deployment requires TLS termination (e.g., reverse proxy) in front of the Hub and agents.
+- **No hardware HSM/TPM:** Demo Ed25519 private keys live on local disk (`0600`, gitignored).

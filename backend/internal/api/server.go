@@ -16,6 +16,7 @@ import (
 	"trustmesh/internal/auth"
 	"trustmesh/internal/config"
 	"trustmesh/internal/crypto"
+	"trustmesh/internal/demo"
 	"trustmesh/internal/nonce"
 	"trustmesh/internal/orchestrator"
 	"trustmesh/internal/registry"
@@ -38,6 +39,7 @@ type Server struct {
 	router   *router.Service
 	trust    *trust.Service
 	orch     *orchestrator.Service
+	sim      *demo.Simulator
 	limiter  *security.RateLimiter
 	logger   *slog.Logger
 	handler  http.Handler
@@ -78,6 +80,7 @@ func NewServer(
 	s.registerA2ARoutes(mux)
 	s.registerTrustRoutes(mux)
 	s.registerWorkflowRoutes(mux)
+	s.registerDemoRoutes(mux)
 
 	var h http.Handler = mux
 	h = s.rateLimitMiddleware(h)
@@ -122,6 +125,11 @@ func (s *Server) SetTrustService(ts *trust.Service) {
 // SetOrchestrator wires M4 workflow orchestration and human controls.
 func (s *Server) SetOrchestrator(o *orchestrator.Service) {
 	s.orch = o
+}
+
+// SetSimulator wires M5 local-only attack simulator routes (active only when TM_DEMO_MODE=true).
+func (s *Server) SetSimulator(sim *demo.Simulator) {
+	s.sim = sim
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -207,7 +215,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		Status:          statusText,
 		Service:         "trustmesh-hub",
 		ProtocolVersion: config.ProtocolVersion,
-		Milestone:       "M4",
+		Milestone:       "M5",
 		DemoMode:        s.cfg.DemoMode,
 		Timestamp:       time.Now().UTC().Format(time.RFC3339),
 		DB:              dbStatus,

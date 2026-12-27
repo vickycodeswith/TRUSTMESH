@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -31,9 +32,37 @@ type Resolver interface {
 // DNS rebinding (by dialing the validated literal IP directly), and HTTP redirects.
 type EndpointValidator struct {
 	AllowLoopback        bool
+	mu                   sync.RWMutex
 	AllowedLoopbackPorts map[int]struct{}
 	Resolver             Resolver
 	MaxRedirects         int
+}
+
+// AddLoopbackPort temporarily allowlists a local port (effective only when AllowLoopback=true).
+func (v *EndpointValidator) AddLoopbackPort(port int) {
+	if !v.AllowLoopback || port < 1 || port > 65535 {
+		return
+	}
+	v.mu.Lock()
+	if v.AllowedLoopbackPorts == nil {
+		v.AllowedLoopbackPorts = make(map[int]struct{})
+	}
+	v.AllowedLoopbackPorts[port] = struct{}{}
+	v.mu.Unlock()
+}
+
+// RemoveLoopbackPort removes a previously allowlisted local port.
+func (v *EndpointValidator) RemoveLoopbackPort(port int) {
+	v.mu.Lock()
+	delete(v.AllowedLoopbackPorts, port)
+	v.mu.Unlock()
+}
+
+func (v *EndpointValidator) isLoopbackPortAllowed(port int) bool {
+	v.mu.RLock()
+	_, ok := v.AllowedLoopbackPorts[port]
+	v.mu.RUnlock()
+	return ok
 }
 
 // NewEndpointValidator builds an SSRF validator.
@@ -196,7 +225,7 @@ func (v *EndpointValidator) resolveAndValidateIPs(ctx context.Context, host stri
 			if !v.AllowLoopback {
 				return nil, fmt.Errorf("%w: %s", ErrLoopbackNotAllowed, addr.String())
 			}
-			if _, ok := v.AllowedLoopbackPorts[port]; !ok {
+			if !v.isLoopbackPortAllowed(port) {
 				return nil, fmt.Errorf("%w: loopback port %d not in allowlist", ErrForbiddenIP, port)
 			}
 			validated = append(validated, addr)

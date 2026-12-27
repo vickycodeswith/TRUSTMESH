@@ -68,12 +68,16 @@
 - **Workflow APIs & Dashboard:** `/tm/v1/workflows*`, `/tm/v1/hub/identity`, `/tm/v1/demo/corpus`; functional Next.js `/workflows` dashboard displaying real workflow status, subtask graph, assignment reasons, execution events, verification verdicts, final result, and working Pause/Resume/Cancel controls (zero fabricated stats).
 - **Exit criteria:** Full integration test suite covering 3-agent collaboration, dependency ordering, real A2A task/receipt/verification persistence, trust-aware selection, post-recovery quarantine rejection, failure/timeout reassignment, retry limits, pause/resume/cancel, cross-org isolation, and concurrent workflows; `gofmt`, `go vet`, `CGO_ENABLED=0` & `-race` tests, builds, docs updated, `references/` clean.
 
-### M5 — Security & Attack Simulator
-- Controlled local-only `/tm/v1/demo/*` (mounted ONLY when `TM_DEMO_MODE=true` and bound to `127.0.0.1`) + isolated temporary rogue/backup worker (`:8104`).
-- Three mandatory attack flows with structured evidence reports (scenario, attacker behavior, detection, defense, result, reputation impact, audit evidence):
-  1. Agent Impersonation (spoofed identity, tampered card, invalid signature, replay).
-  2. Fake Reviews / Sybil Behavior (unbacked review, duplicate, self-review, same-org collusion burst).
-  3. Bad Work After Task Acceptance (incomplete/fabricated/tampered output → verdict `FAIL`/`TAMPERED` → penalty → quarantine → automatic reroute).
+### M5 — Security & Attack Simulator *(In Progress — M4 Checkpoint `4f095af`)*
+- **Dynamic loopback port registration (`internal/security`):** Thread-safe `AddLoopbackPort`/`RemoveLoopbackPort` on `EndpointValidator` (active strictly when `AllowLoopback=true`) so simulator-owned ephemeral `127.0.0.1` workers run through the real Hub while non-loopback/metadata/RFC1918/unlisted ports stay blocked.
+- **Real Attack Simulator (`internal/demo`):** Local-only (mounted ONLY when `TM_DEMO_MODE=true` and `127.0.0.1`-bound), serialized via mutex (safe under concurrent runs), using isolated simulator-owned orgs/keys/ephemeral agents against the real `registry`, `router`, `trust`, `verifier`, `reputation`, and `orchestrator` services:
+  - **Attack A — Agent Impersonation:** Forged signature, invalid key ID, altered payload, and replayed request against a legitimate signed agent (`401` rejections + unaffected legitimate agent).
+  - **Attack B — Fake Reviews & Sybil Behavior:** Self-review (`403`), fabricated receipt (`403`), valid new-pair review (`201`, low risk), duplicate review (`409`), and collusive same-org review (`201`, heavily dampened with Sybil flags).
+  - **Attack C — Bad Work After Task Acceptance:** Real 3-agent workflow where `bad-researcher` outranks `backup-researcher`, accepts task, returns tampered artifact digest → `TAMPERED` verdict → penalty → `QUARANTINED` → coordinator reroutes to `backup-researcher` → `writer` → `verifier` → `COMPLETED`; direct routing to quarantined agent rejected (`403`).
+- **Safe Reset:** Revokes simulator-owned test agents/keys, shuts down simulator ephemeral servers, removes temporary loopback ports, and preserves all immutable `audit_events`, `execution_receipts`, `evidence_records`, and `reputation_events` (never touches real orgs/agents).
+- **APIs (`internal/api/demo_handlers.go`):** `GET /tm/v1/demo/status`, `GET /tm/v1/demo/runs`, `GET /tm/v1/demo/runs/{id}`, `POST /tm/v1/demo/attacks/{kind}`, `POST /tm/v1/demo/reset` (mutations require non-demo org Bearer auth).
+- **Frontend (`/security`):** Polished Security & Attack Simulator dashboard showing all 6 required sections per attack (initial state, attempt, mechanism triggered, actual outcome, reputation impact, audit evidence) with Run / Repeat / Reset controls using real backend state only.
+- **Exit criteria:** Integration tests for all 3 attacks, reset safety, cross-org access, and concurrent runs; `gofmt`, `go vet`, `CGO_ENABLED=0` & `-race` tests, builds, docs updated, `references/` clean.
 
 ### M6 — Professional Frontend
 - Enterprise developer platform UI using real backend data & SSE via same-origin rewrites (no mock metrics, no dead buttons, zero `dangerouslySetInnerHTML`, strict CSP).

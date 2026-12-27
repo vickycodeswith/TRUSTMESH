@@ -29,6 +29,9 @@ export default function RootLayout({
               <Link href="/workflows" className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1 hover:border-sky-500/60 hover:text-white">
                 Orchestration
               </Link>
+              <Link href="/security" className="rounded border border-rose-500/40 bg-rose-950/30 px-2.5 py-1 text-rose-200 hover:border-rose-400/70 hover:text-white">
+                Security &amp; Simulator
+              </Link>
             </nav>
           </div>
         </header>

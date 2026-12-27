@@ -6,6 +6,7 @@ const foundationItems = [
   { label: "Backend Runtime", value: "Go (CGO_ENABLED=0) + Hub Ed25519 signing" },
   { label: "Storage Engine", value: "SQLite WAL (schema v5, immutable receipts)" },
   { label: "Orchestration", value: "Researcher -> Writer -> Verifier (offline corpus)" },
+  { label: "Attack Simulator", value: "Impersonation, Sybil/Reviews, Bad-Work Rerouting" },
 ];
 
 export default function HomePage() {
@@ -14,7 +15,7 @@ export default function HomePage() {
       <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <span className="inline-flex items-center rounded-full border border-sky-500/30 bg-sky-950/40 px-3 py-1 text-xs font-medium text-sky-300">
-            Milestone M4 · Multi-Agent Orchestration
+            Milestone M5 · Security &amp; Attack Simulator
           </span>
           <h1 className="mt-4 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
             TRUSTMESH
@@ -25,12 +26,20 @@ export default function HomePage() {
             deterministic work verification.
           </p>
         </div>
-        <Link
-          href="/workflows"
-          className="inline-flex shrink-0 items-center justify-center rounded-md bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-500"
-        >
-          Open Orchestration Console
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/workflows"
+            className="inline-flex shrink-0 items-center justify-center rounded-md bg-sky-600 px-4 py-2 text-sm font-medium text-white hover:bg-sky-500"
+          >
+            Open Orchestration Console
+          </Link>
+          <Link
+            href="/security"
+            className="inline-flex shrink-0 items-center justify-center rounded-md border border-rose-500/40 bg-rose-950/40 px-4 py-2 text-sm font-medium text-rose-200 hover:bg-rose-900/50"
+          >
+            Attack Simulator
+          </Link>
+        </div>
       </div>
 
       <HealthStatus />

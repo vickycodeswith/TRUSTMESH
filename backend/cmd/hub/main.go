@@ -14,6 +14,7 @@ import (
 
 	"trustmesh/internal/api"
 	"trustmesh/internal/config"
+	"trustmesh/internal/demo"
 	"trustmesh/internal/nonce"
 	"trustmesh/internal/orchestrator"
 	"trustmesh/internal/registry"
@@ -86,10 +87,13 @@ func main() {
 	rtr.SetHubSigner(hubKP)
 	orch := orchestrator.NewService(shutdownCtx, db, reg, rtr, trustSvc)
 	orch.SetKeysDir(filepath.Dir(cfg.HubKeyPath))
+	sim := demo.NewSimulator(cfg.DemoMode, db, reg, rtr, trustSvc, orch, validator, hubKP)
+	defer sim.Shutdown()
 
 	handler := api.NewServer(cfg, db, nonceStore, reg, rtr, limiter, logger)
 	handler.SetTrustService(trustSvc)
 	handler.SetOrchestrator(orch)
+	handler.SetSimulator(sim)
 	srv := &http.Server{
 		Addr:              cfg.Addr,
 		Handler:           handler,
@@ -129,7 +133,7 @@ func main() {
 			"trustmesh hub listening",
 			"addr", cfg.Addr,
 			"protocolVersion", config.ProtocolVersion,
-			"milestone", "M4",
+			"milestone", "M5",
 			"demoMode", cfg.DemoMode,
 			"allowLoopback", cfg.AllowLoopback,
 			"dbDriver", dbHealth.Driver,

@@ -1,7 +1,7 @@
 # TRUSTMESH — API Contracts (`/tm/v1/*` & Canonical A2A v1.0.1)
 
 **Last updated:** 2026-12-28
-**Status:** M0–M4 endpoints (`health`, `organizations`, `api-keys`, `agents`, `a2a/*`, `tasks*`, `receipts`, `trust/*`, `hub/identity`, `corpora`, `workflows*`, `security/events`, `audit`) are **implemented and tested**. M5 (`demo/*` attack simulator) remains planned.
+**Status:** M0–M5 endpoints (`health`, `organizations`, `api-keys`, `agents`, `a2a/*`, `tasks*`, `receipts`, `trust/*`, `hub/identity`, `corpora`, `workflows*`, `security/events`, `audit`, and `demo/*` when `TM_DEMO_MODE=true`) are **implemented and tested**.
 
 ---
 
@@ -101,14 +101,16 @@
 | `POST /tm/v1/workflows/{id}/resume` | Scoped Org (non-demo) | **Implemented (M4)** | Resume paused workflow |
 | `POST /tm/v1/workflows/{id}/cancel` | Scoped Org (non-demo) | **Implemented (M4)** | Cancel workflow & propagate cancellation to pending subtasks |
 
-### Security, Audit & Demo *(M1 / M5)*
-| Method & Path | Auth | Purpose |
-|---|---|---|
-| `GET /tm/v1/security/events` | `admin` / Demo Read-Only | Filterable security events (`impersonation`, `replay`, `fake_review`, `bad_work`, `ssrf`, `rate_limit`) |
-| `GET /tm/v1/audit` | `admin` / Demo Read-Only | Immutable-style audit trail with outcome (`allowed`, `blocked`, `quarantined`, `flagged`) |
-| `POST /tm/v1/demo/seed` | Local `TM_DEMO_MODE=true` only | Seed clearly labeled demo orgs/keys/corpus (never mounted if `TM_DEMO_MODE=false`) |
-| `POST /tm/v1/demo/run-task` | Local `TM_DEMO_MODE=true` only | Trigger real 3-agent collaborative task |
-| `POST /tm/v1/demo/attacks/{kind}` | Local `TM_DEMO_MODE=true` only | Run `impersonation`, `fake-review`, or `bad-work` scenario returning structured 7-field report |
+### Security, Audit & Demo Simulator *(M1 / M5 Implemented)*
+| Method & Path | Auth | Status | Purpose |
+|---|---|---|---|
+| `GET /tm/v1/security/events` | `admin` / Demo Read-Only | **Implemented (M1)** | Filterable security events (`impersonation`, `replay`, `fake_review`, `bad_work`, `ssrf`, `rate_limit`) |
+| `GET /tm/v1/audit` | `admin` / Demo Read-Only | **Implemented (M1)** | Immutable-style audit trail with outcome (`allowed`, `blocked`, `quarantined`, `flagged`) |
+| `GET /tm/v1/demo/status` | `admin` / Demo Read-Only (`TM_DEMO_MODE=true`) | **Implemented (M5)** | Simulator enablement, mutex busy state, run count, owned agent count, latest runs |
+| `GET /tm/v1/demo/runs` | `admin` / Demo Read-Only (`TM_DEMO_MODE=true`) | **Implemented (M5)** | List recorded attack runs (up to 30 most recent in-memory runs) |
+| `GET /tm/v1/demo/runs/{id}` | `admin` / Demo Read-Only (`TM_DEMO_MODE=true`) | **Implemented (M5)** | Single attack run detail (`404` if not found) |
+| `POST /tm/v1/demo/attacks/{kind}` | `admin` Bearer (`TM_DEMO_MODE=true` & `TM_ALLOW_LOOPBACK=true`) | **Implemented (M5)** | Executes real `impersonation`, `fake-reviews`, or `bad-work` scenario returning structured steps, trust before/after, related IDs, `securityEvents`, `auditEvents`, and `honestyNote`. `409 SIMULATOR_BUSY` on concurrent call; `403 DEMO_READ_ONLY` for demo role; `404` when demo mode disabled. |
+| `POST /tm/v1/demo/reset` | `admin` Bearer (`TM_DEMO_MODE=true`) | **Implemented (M5)** | Revokes only simulator-owned agents/keys, closes ephemeral HTTP servers, drops temporary loopback ports, clears in-memory run list, and preserves immutable SQLite ledger rows (`audit_events`, `execution_receipts`, `evidence_records`, `reputation_events`). |
 
 ---
 
